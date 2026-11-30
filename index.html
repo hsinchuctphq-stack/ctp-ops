@@ -190,6 +190,25 @@ table.hist{width:100%;border-collapse:collapse;font-size:13px;min-width:820px}
 .hist th:first-child,.hist td:first-child{text-align:left}
 .hist td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
 .hist tr.cur td{background:#fff8dd}
+/* 年報貼上資料：仿年度報表試算表 */
+table.yrep{border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+.yrep th,.yrep td{border:1px solid #d5d9e4;padding:4px 7px;text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.yrep thead th{background:#5f6368;color:#fff;font-weight:700;position:sticky;top:0}
+.yrep thead tr+tr th{background:#e8eaed;color:#202124;font-weight:500}
+.yrep thead th.d{cursor:pointer}.yrep thead th.d:hover{background:#1a73e8;color:#fff}
+.yrep .rn{color:#9aa0a6;background:#f8f9fa;text-align:center;font-size:11px;position:sticky;left:0;z-index:2;width:30px;min-width:30px;max-width:30px;box-sizing:border-box}
+.yrep .la,.yrep .lb{text-align:left;font-family:inherit;background:#fff;position:sticky;z-index:1;box-sizing:border-box;white-space:normal}
+.yrep .la{left:30px;width:160px;min-width:160px;max-width:160px}.yrep .lb{left:190px;width:140px;min-width:140px;max-width:140px;background:#f1f3f4}
+.yrep td.la[colspan]{max-width:300px;width:300px}
+.yrep thead th.rn{z-index:3}
+.yrep .la small{display:block;color:#5f6368;font-size:10.5px}
+.yrep tr.sec td{background:#e8eaed;font-weight:700}
+.yrep tr.tot td{font-weight:700;border-top:2px solid #5f6368}
+.yrep tr.hl .lb{background:#a8436b;color:#fff;font-weight:700}
+.yrep tr.hl td:not(.la):not(.lb):not(.rn){font-weight:700}
+.yrep td.sum,.yrep th.sum{background:#fff8dd}
+.yrep td.z{color:#c0c4cc}
+.yrep tr.gap td{height:10px;padding:0;border-left:0;border-right:0}
 .hist td.bad{color:var(--bad);font-weight:700}
 .hist td.ok{color:var(--good)}
 .hist tfoot td{font-weight:700;background:#f5f6fb;border-top:2px solid var(--ink)}
@@ -738,6 +757,7 @@ body{background:var(--bg);color:var(--ink)}
       <button class="tab" role="tab" data-view="events" aria-selected="false">賽事財務</button>
       <button class="tab" role="tab" data-view="proj" aria-selected="false">活動專案</button>
       <button class="tab" role="tab" data-view="month" aria-selected="false">月營收統計</button>
+      <button class="tab" role="tab" data-view="yrep" aria-selected="false">年報貼上資料</button>
       <span class="tab-group">系統</span>
       <button class="tab" role="tab" data-view="settings" aria-selected="false">設定</button>
     </nav>
@@ -910,6 +930,23 @@ body{background:var(--bg);color:var(--ink)}
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>本月結算</h2></div><table class="amoeba" id="mo-sum"></table></div>
       <div class="card"><div class="card-h"><h2>金庫支出：依類別</h2></div><table class="amoeba" id="mo-cats"></table></div>
+    </div>
+  </section>
+
+  <!-- ========== 年報貼上資料（依年度報表格式） ========== -->
+  <section id="view-yrep" hidden>
+    <div class="daybar">
+      <input type="month" class="in" id="yr-month" style="width:180px;font-weight:700">
+      <span class="spacer"></span>
+      <button class="btn" type="button" id="yr-copy-t">複製限時區塊</button>
+      <button class="btn" type="button" id="yr-copy-m">複製一般錦標賽區塊</button>
+      <button class="btn primary" type="button" id="yr-copy-all">複製整月</button>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>年度報表資料 <span class="sub">點日期可複製當天一整欄（第 3–19 列）</span></h2></div>
+      <div class="tbl-wrap"><table class="yrep" id="yr-table"></table></div>
+      <div id="yr-warn"></div>
+      <p class="note" id="yr-note"></p>
     </div>
   </section>
 
@@ -2062,6 +2099,89 @@ $("mo-csv").addEventListener("click",()=>{
   const S=M.S;rows.push(["合計","",S.sess,S.heads,S.gross,S.fee,S.disc,S.sup,S.rem,S.exp,S.petty,S.due,S.should,S.err,S.vOut,S.vIn]);
   download(`竹科月報_${m}.csv`,"﻿"+[H.join(","),...rows.map(r=>r.join(","))].join("\r\n"),"text/csv");
 });
+
+/* ================= 年報貼上資料（依年度報表試算表格式，第 3–19 列） =================
+   限時：應收現金＝買入 × 人次（總發數 × 報名費）；發出獎金＝應發獎金（含保底補足）
+         合計＝應收現金 − 發出獎金 − 賽事優惠 − 活動票券 − 公關票券 − HHJP
+   一般錦標賽（MTT）：當日應收現金＝買入 × 計入獎池人次；當日總獎池（含票券）＝應發獎金（含進位、保證補足）
+         扣除優惠後收益＝應收現金 − 總獎池 − 賽事優惠 − 活動票券 − 公關票券
+   獎池票券（玩家用票券報名）、今日開設票券（獎金以票券發放）只列出，不扣：兌用時由金庫補足（會計規則 4） */
+const YR_ROWS=[
+  {r:3,a:"限時錦標賽",sub:"應收現金為總發數*報名費",b:"應收現金",k:"tg",span:5},
+  {r:4,b:"發出獎金",k:"tprize"},
+  {r:5,b:"賽事優惠",k:"tdisc"},
+  {r:6,b:"活動票券",k:"tact"},
+  {r:7,b:"公關票券",k:"tpr"},
+  {r:8,a:"限時優惠",b:"HHJP",k:"thh"},
+  {r:9,a:"獎池票券",b:"",k:"tpool"},
+  {r:10,a:"限時營業收入　合計",b:"",k:"tnet",cls:"tot"},
+  {r:11,gap:1},
+  {r:12,head:"一般錦標賽營業收入"},
+  {r:13,a:"一般錦標賽",sub:"應收現金為總發數*參賽費用",b:"扣除優惠後收益",k:"mnet",cls:"hl",span:5},
+  {r:14,b:"當日應收現金",k:"mg"},
+  {r:15,b:"獎池票券",k:"mpool"},
+  {r:16,b:"當日總獎池(含票券)",k:"mprize"},
+  {r:17,b:"今日開設票券",k:"mtkv"},
+  {r:18,a:"賽事優惠",b:"賽事優惠",k:"mdisc",span:2},
+  {r:19,b:"活動票券",k:"mact"}
+];
+function yrepDay(date){
+  const o={has:false,tg:0,tprize:0,tdisc:0,tact:0,tpr:0,thh:0,tpool:0,mg:0,mprize:0,mpool:0,mtkv:0,mdisc:0,mact:0,mpr:0};
+  const raw=store.get("day:"+date);if(!raw)return o;
+  (loadDay(date).sessions||[]).forEach(s=>{
+    if(!(num(s.n)>0))return;o.has=true;const c=calcSession(s);
+    if(isMTT(s.type)){o.mg+=c.g;o.mprize+=c.prize;o.mpool+=num(s.pool);o.mtkv+=c.tkv;o.mdisc+=num(s.disc);o.mact+=num(s.act);o.mpr+=num(s.pr)}
+    else{o.tg+=c.g;o.tprize+=c.prize;o.tdisc+=num(s.disc);o.tact+=num(s.act);o.tpr+=num(s.pr);o.thh+=num(s.jp);o.tpool+=num(s.pool)}
+  });
+  o.tnet=o.tg-o.tprize-o.tdisc-o.tact-o.tpr-o.thh;
+  o.mnet=o.mg-o.mprize-o.mdisc-o.mact-o.mpr;
+  return o;
+}
+function yrepData(m){
+  const [y,mo]=m.split("-").map(Number);const last=new Date(y,mo,0).getDate();
+  const days=[];const S={};
+  for(let i=1;i<=last;i++){const date=`${m}-${String(i).padStart(2,"0")}`;const o=yrepDay(date);days.push({date,i,o});
+    if(o.has)YR_ROWS.forEach(r=>{if(r.k)S[r.k]=(S[r.k]||0)+o[r.k]})}
+  return {y,mo,days,S};
+}
+const yrVal=(o,k)=>o.has&&Math.round(o[k]||0)?String(Math.round(o[k])):"";   // 0 與未營業留空，與試算表一致
+function yrTSV(Y,from,to,dayIdx){
+  const cols=dayIdx==null?Y.days:[Y.days[dayIdx]];
+  return YR_ROWS.filter(r=>r.r>=from&&r.r<=to).map(r=>cols.map(d=>r.k?yrVal(d.o,r.k):"").join("\t")).join("\n");
+}
+function yrCopy(text,msg){
+  const done=()=>toast(msg);
+  const fb=()=>{const t=document.createElement("textarea");t.value=text;t.style.cssText="position:fixed;left:-9999px;top:0";document.body.appendChild(t);t.select();
+    let ok=false;try{ok=document.execCommand("copy")}catch(e){}t.remove();ok?done():toast("無法自動複製，請改用 Ctrl + C")};
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(done,fb);else fb();
+}
+function renderYrep(){
+  const m=$("yr-month").value||todayISO().slice(0,7);const Y=yrepData(m);
+  const dh=Y.days.map((d,ix)=>`<th class="d" data-yrday="${ix}" title="複製 ${Y.mo}/${d.i} 這一欄">${d.i}</th>`).join("");
+  const wh=Y.days.map(d=>`<th>${wdOf(d.date)}</th>`).join("");
+  const body=YR_ROWS.map(r=>{
+    if(r.gap)return `<tr class="gap"><td class="rn">${r.r}</td><td colspan="${Y.days.length+3}"></td></tr>`;
+    if(r.head)return `<tr class="sec"><td class="rn">${r.r}</td><td class="la" colspan="2">${r.head}</td>${Y.days.map(()=>"<td></td>").join("")}<td class="sum"></td></tr>`;
+    const la=r.a!==undefined?`<td class="la"${r.span?` rowspan="${r.span}"`:""}${r.b===""?' colspan="2"':""}>${esc(r.a)}${r.sub?`<small>${esc(r.sub)}</small>`:""}</td>`:"";
+    const lb=r.b!==""?`<td class="lb">${esc(r.b)}</td>`:"";
+    const cells=Y.days.map(d=>{const v=yrVal(d.o,r.k);return `<td class="${v?"":"z"}">${v?fmt(+v):""}</td>`}).join("");
+    return `<tr class="${r.cls||""}"><td class="rn">${r.r}</td>${la}${lb}${cells}<td class="sum">${S0(Y.S[r.k])}</td></tr>`;
+  }).join("");
+  $("yr-table").innerHTML=`<thead><tr><th class="rn">列</th><th colspan="2" style="text-align:center">${Y.mo} 月</th>${dh}<th class="sum" style="color:#202124">本月合計</th></tr>
+    <tr><th class="rn">2</th><th colspan="2" style="text-align:left">限時營業收入</th>${wh}<th class="sum"></th></tr></thead><tbody>${body}</tbody>`;
+  const mpr=Y.days.filter(d=>d.o.mpr);
+  $("yr-warn").innerHTML=mpr.length?`<p class="note" style="color:var(--bad)">一般錦標賽有登記公關票券（${mpr.map(d=>`${Y.mo}/${d.i} ${fmt(d.o.mpr)}`).join("、")}），年報沒有這一列，已從「扣除優惠後收益」扣除。</p>`:"";
+  $("yr-note").innerHTML=`複製的內容只有數字（不含標題、星期與本月合計），0 與未營業的日子留空。<b>複製整月</b>：在年報點選 ${Y.mo} 月「1 日」那一欄的第 3 列再貼上（第 3–19 列 × ${Y.days.length} 天）；<b>單日</b>：點日期後貼到年報該日的第 3 列。<b>限時區塊</b>貼在第 3 列、<b>一般錦標賽區塊</b>貼在第 13 列（都從 1 日那一欄開始）。<br>
+    注意：貼上會覆蓋目標格子，若年報的合計列（第 10、13 列）原本是公式，會被數字取代（數字相同）。獎池票券、今日開設票券只列出、不從收益扣除（兌用時由金庫補足）。`;
+}
+const S0=v=>Math.round(v||0)?fmt(v):"";
+$("yr-month").addEventListener("change",renderYrep);
+$("yr-table").addEventListener("click",e=>{const th=e.target.closest("[data-yrday]");if(!th)return;flush();
+  const Y=yrepData($("yr-month").value);const ix=+th.dataset.yrday;
+  yrCopy(yrTSV(Y,3,19,ix),`已複製 ${Y.mo}/${Y.days[ix].i}（第 3–19 列），請貼到年報該日第 3 列`)});
+$("yr-copy-all").addEventListener("click",()=>{flush();const Y=yrepData($("yr-month").value);yrCopy(yrTSV(Y,3,19),`已複製 ${Y.mo} 月整月，請貼到年報 1 日那一欄的第 3 列`)});
+$("yr-copy-t").addEventListener("click",()=>{flush();const Y=yrepData($("yr-month").value);yrCopy(yrTSV(Y,3,10),`已複製 ${Y.mo} 月限時區塊，請貼到年報 1 日那一欄的第 3 列`)});
+$("yr-copy-m").addEventListener("click",()=>{flush();const Y=yrepData($("yr-month").value);yrCopy(yrTSV(Y,13,19),`已複製 ${Y.mo} 月一般錦標賽區塊，請貼到年報 1 日那一欄的第 13 列`)});
 
 /* ================= 貼咖統整 ================= */
 let plScope="month";
@@ -4105,7 +4225,7 @@ function toast(msg,undo){
 function showView(v){
   flush();
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.view===(v==="sup"?"supay":v)));
-  ["day","history","month","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","funds","play"].forEach(x=>$("view-"+x).hidden=x!==v);
+  ["day","history","month","yrep","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","funds","play"].forEach(x=>$("view-"+x).hidden=x!==v);
   if(v==="fin")renderFin();
   if(v==="mpl")renderMPL();
   if(v==="play"){if(!$("pl-month").value)$("pl-month").value=D.date.slice(0,7);renderPlay()}
@@ -4127,6 +4247,7 @@ function showView(v){
   if(v==="mem"){if(!$("mm-month").value)$("mm-month").value=D.date.slice(0,7);renderMem()}
   if(v==="err"){if(!$("er-month").value)$("er-month").value=D.date.slice(0,7);renderErr()}
   if(v==="month"){if(!$("mo-month").value)$("mo-month").value=D.date.slice(0,7);renderMonth()}
+  if(v==="yrep"){if(!$("yr-month").value)$("yr-month").value=D.date.slice(0,7);renderYrep()}
   curView=v;
   if(v==="day")renderDay();
   if(v==="history"){if(!$("h-month").value)$("h-month").value=D.date.slice(0,7);renderHistory()}
