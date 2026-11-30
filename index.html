@@ -209,6 +209,11 @@ table.yrep{border-collapse:collapse;font-size:12.5px;white-space:nowrap}
 .yrep td.sum,.yrep th.sum{background:#fff8dd}
 .yrep td.z{color:#c0c4cc}
 .yrep tr.gap td{height:10px;padding:0;border-left:0;border-right:0}
+table.yrep{user-select:none;-webkit-user-select:none}
+.yrep td[data-yrday]{cursor:cell}
+.yrep td.sel{background:#e3edfd}
+.yrep thead th.d.sel{background:#1a73e8;color:#fff}
+.yrep thead tr+tr th.sel{background:#c6dafc}
 .hist td.bad{color:var(--bad);font-weight:700}
 .hist td.ok{color:var(--good)}
 .hist tfoot td{font-weight:700;background:#f5f6fb;border-top:2px solid var(--ink)}
@@ -937,13 +942,19 @@ body{background:var(--bg);color:var(--ink)}
   <section id="view-yrep" hidden>
     <div class="daybar">
       <input type="month" class="in" id="yr-month" style="width:180px;font-weight:700">
+      <span style="margin-left:12px">日期</span>
+      <input type="number" class="in n" id="yr-from" min="1" max="31" style="width:64px">
+      <span>到</span>
+      <input type="number" class="in n" id="yr-to" min="1" max="31" style="width:64px">
+      <span>日</span>
+      <button class="btn" type="button" id="yr-all">整月</button>
       <span class="spacer"></span>
       <button class="btn" type="button" id="yr-copy-t">複製限時區塊</button>
       <button class="btn" type="button" id="yr-copy-m">複製一般錦標賽區塊</button>
-      <button class="btn primary" type="button" id="yr-copy-all">複製整月</button>
+      <button class="btn primary" type="button" id="yr-copy-all">複製選取日期</button>
     </div>
     <div class="card">
-      <div class="card-h"><h2>年度報表資料 <span class="sub">點日期可複製當天一整欄（第 3–19 列）</span></h2></div>
+      <div class="card-h"><h2>年度報表資料 <span class="sub">在表格上按住拖曳選日期，放開就複製；也可以先點一天、再按住 Shift 點另一天</span></h2></div>
       <div class="tbl-wrap"><table class="yrep" id="yr-table"></table></div>
       <div id="yr-warn"></div>
       <p class="note" id="yr-note"></p>
@@ -2145,8 +2156,8 @@ function yrepData(m){
   return {y,mo,days,S};
 }
 const yrVal=(o,k)=>o.has&&Math.round(o[k]||0)?String(Math.round(o[k])):"";   // 0 與未營業留空，與試算表一致
-function yrTSV(Y,from,to,dayIdx){
-  const cols=dayIdx==null?Y.days:[Y.days[dayIdx]];
+function yrTSV(Y,from,to,a,b){   // a、b＝日期索引（含），省略＝整月
+  const cols=a==null?Y.days:Y.days.slice(Math.min(a,b),Math.max(a,b)+1);
   return YR_ROWS.filter(r=>r.r>=from&&r.r<=to).map(r=>cols.map(d=>r.k?yrVal(d.o,r.k):"").join("\t")).join("\n");
 }
 function yrCopy(text,msg){
@@ -2157,31 +2168,65 @@ function yrCopy(text,msg){
 }
 function renderYrep(){
   const m=$("yr-month").value||todayISO().slice(0,7);const Y=yrepData(m);
-  const dh=Y.days.map((d,ix)=>`<th class="d" data-yrday="${ix}" title="複製 ${Y.mo}/${d.i} 這一欄">${d.i}</th>`).join("");
-  const wh=Y.days.map(d=>`<th>${wdOf(d.date)}</th>`).join("");
+  const dh=Y.days.map((d,ix)=>`<th class="d" data-yrday="${ix}" title="點選或拖曳選取日期">${d.i}</th>`).join("");
+  const wh=Y.days.map((d,ix)=>`<th data-yrday="${ix}">${wdOf(d.date)}</th>`).join("");
   const body=YR_ROWS.map(r=>{
     if(r.gap)return `<tr class="gap"><td class="rn">${r.r}</td><td colspan="${Y.days.length+3}"></td></tr>`;
-    if(r.head)return `<tr class="sec"><td class="rn">${r.r}</td><td class="la" colspan="2">${r.head}</td>${Y.days.map(()=>"<td></td>").join("")}<td class="sum"></td></tr>`;
+    if(r.head)return `<tr class="sec"><td class="rn">${r.r}</td><td class="la" colspan="2">${r.head}</td>${Y.days.map((d,ix)=>`<td data-yrday="${ix}"></td>`).join("")}<td class="sum"></td></tr>`;
     const la=r.a!==undefined?`<td class="la"${r.span?` rowspan="${r.span}"`:""}${r.b===""?' colspan="2"':""}>${esc(r.a)}${r.sub?`<small>${esc(r.sub)}</small>`:""}</td>`:"";
     const lb=r.b!==""?`<td class="lb">${esc(r.b)}</td>`:"";
-    const cells=Y.days.map(d=>{const v=yrVal(d.o,r.k);return `<td class="${v?"":"z"}">${v?fmt(+v):""}</td>`}).join("");
+    const cells=Y.days.map((d,ix)=>{const v=yrVal(d.o,r.k);return `<td data-yrday="${ix}" class="${v?"":"z"}">${v?fmt(+v):""}</td>`}).join("");
     return `<tr class="${r.cls||""}"><td class="rn">${r.r}</td>${la}${lb}${cells}<td class="sum">${S0(Y.S[r.k])}</td></tr>`;
   }).join("");
   $("yr-table").innerHTML=`<thead><tr><th class="rn">列</th><th colspan="2" style="text-align:center">${Y.mo} 月</th>${dh}<th class="sum" style="color:#202124">本月合計</th></tr>
     <tr><th class="rn">2</th><th colspan="2" style="text-align:left">限時營業收入</th>${wh}<th class="sum"></th></tr></thead><tbody>${body}</tbody>`;
   const mpr=Y.days.filter(d=>d.o.mpr);
   $("yr-warn").innerHTML=mpr.length?`<p class="note" style="color:var(--bad)">一般錦標賽有登記公關票券（${mpr.map(d=>`${Y.mo}/${d.i} ${fmt(d.o.mpr)}`).join("、")}），年報沒有這一列，已從「扣除優惠後收益」扣除。</p>`:"";
-  $("yr-note").innerHTML=`複製的內容只有數字（不含標題、星期與本月合計），0 與未營業的日子留空。<b>複製整月</b>：在年報點選 ${Y.mo} 月「1 日」那一欄的第 3 列再貼上（第 3–19 列 × ${Y.days.length} 天）；<b>單日</b>：點日期後貼到年報該日的第 3 列。<b>限時區塊</b>貼在第 3 列、<b>一般錦標賽區塊</b>貼在第 13 列（都從 1 日那一欄開始）。<br>
+  $("yr-note").innerHTML=`複製的內容只有數字（不含標題、星期與本月合計），0 與未營業的日子留空。<b>選日期</b>：在表格上按住拖曳（或點一天、再 Shift ＋ 點另一天），放開就會複製第 3–19 列；也可以在上方輸入「日期 ○ 到 ○ 日」再按「複製選取日期」。<b>貼上位置</b>：在年報點選「起始那一天」那一欄的第 3 列再貼上；<b>限時區塊</b>貼在第 3 列、<b>一般錦標賽區塊</b>貼在第 13 列（一樣從起始那一天開始，跟著選取的日期）。<br>
     注意：貼上會覆蓋目標格子，若年報的合計列（第 10、13 列）原本是公式，會被數字取代（數字相同）。獎池票券、今日開設票券只列出、不從收益扣除（兌用時由金庫補足）。`;
+  yrFix(Y);yrMark();
 }
 const S0=v=>Math.round(v||0)?fmt(v):"";
 $("yr-month").addEventListener("change",renderYrep);
-$("yr-table").addEventListener("click",e=>{const th=e.target.closest("[data-yrday]");if(!th)return;flush();
-  const Y=yrepData($("yr-month").value);const ix=+th.dataset.yrday;
-  yrCopy(yrTSV(Y,3,19,ix),`已複製 ${Y.mo}/${Y.days[ix].i}（第 3–19 列），請貼到年報該日第 3 列`)});
-$("yr-copy-all").addEventListener("click",()=>{flush();const Y=yrepData($("yr-month").value);yrCopy(yrTSV(Y,3,19),`已複製 ${Y.mo} 月整月，請貼到年報 1 日那一欄的第 3 列`)});
-$("yr-copy-t").addEventListener("click",()=>{flush();const Y=yrepData($("yr-month").value);yrCopy(yrTSV(Y,3,10),`已複製 ${Y.mo} 月限時區塊，請貼到年報 1 日那一欄的第 3 列`)});
-$("yr-copy-m").addEventListener("click",()=>{flush();const Y=yrepData($("yr-month").value);yrCopy(yrTSV(Y,13,19),`已複製 ${Y.mo} 月一般錦標賽區塊，請貼到年報 1 日那一欄的第 13 列`)});
+/* 日期選取：YRS.a、YRS.b 為日期索引（0 起算）；拖曳、Shift ＋點選或輸入起訖日 */
+const YRS={a:0,b:null,anchor:null,drag:false,m:""};
+function yrFix(Y){
+  const n=Y.days.length,mk=$("yr-month").value;
+  if(YRS.m!==mk||YRS.b==null){YRS.m=mk;YRS.a=0;YRS.b=n-1}
+  YRS.a=Math.min(Math.max(0,YRS.a),n-1);YRS.b=Math.min(Math.max(0,YRS.b),n-1);
+  ["yr-from","yr-to"].forEach(id=>$(id).max=n);
+}
+function yrMark(){
+  const lo=Math.min(YRS.a,YRS.b),hi=Math.max(YRS.a,YRS.b);
+  $("yr-from").value=lo+1;$("yr-to").value=hi+1;
+  document.querySelectorAll("#yr-table [data-yrday]").forEach(el=>{const i=+el.dataset.yrday;el.classList.toggle("sel",i>=lo&&i<=hi)});
+  $("yr-copy-all").textContent=`複製 ${lo+1}–${hi+1} 日`;
+}
+function yrCopyRange(from,to,label){
+  flush();const Y=yrepData($("yr-month").value);yrFix(Y);
+  const lo=Math.min(YRS.a,YRS.b),hi=Math.max(YRS.a,YRS.b);
+  const rng=lo===hi?`${Y.mo}/${lo+1}`:`${Y.mo}/${lo+1}–${Y.mo}/${hi+1}（${hi-lo+1} 天）`;
+  yrCopy(yrTSV(Y,from,to,lo,hi),`已複製 ${rng}${label}，請貼到年報 ${lo+1} 日那一欄的第 ${from} 列`);
+}
+$("yr-table").addEventListener("mousedown",e=>{
+  if(e.button!==0)return;const c=e.target.closest("[data-yrday]");if(!c)return;
+  e.preventDefault();const i=+c.dataset.yrday;
+  if(e.shiftKey&&YRS.anchor!=null){YRS.a=YRS.anchor;YRS.b=i}else{YRS.anchor=i;YRS.a=i;YRS.b=i}
+  YRS.drag=true;yrMark();
+});
+$("yr-table").addEventListener("mouseover",e=>{
+  if(!YRS.drag)return;const c=e.target.closest("[data-yrday]");if(!c)return;
+  const i=+c.dataset.yrday;if(i!==YRS.b){YRS.a=YRS.anchor;YRS.b=i;yrMark()}
+});
+document.addEventListener("mouseup",()=>{if(!YRS.drag)return;YRS.drag=false;yrCopyRange(3,19,"（第 3–19 列）")});
+["yr-from","yr-to"].forEach(id=>$(id).addEventListener("change",()=>{
+  const n=+$("yr-from").max||31,cl=v=>Math.min(n,Math.max(1,Math.round(num(v))||1))-1;
+  YRS.a=cl($("yr-from").value);YRS.b=cl($("yr-to").value);YRS.anchor=YRS.a;yrMark();
+}));
+$("yr-all").addEventListener("click",()=>{YRS.a=0;YRS.b=+$("yr-from").max-1;YRS.anchor=0;yrMark()});
+$("yr-copy-all").addEventListener("click",()=>yrCopyRange(3,19,"（第 3–19 列）"));
+$("yr-copy-t").addEventListener("click",()=>yrCopyRange(3,10,"限時區塊"));
+$("yr-copy-m").addEventListener("click",()=>yrCopyRange(13,19,"一般錦標賽區塊"));
 
 /* ================= 貼咖統整 ================= */
 let plScope="month";
