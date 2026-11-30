@@ -949,8 +949,17 @@ body{background:var(--bg);color:var(--ink)}
       <span>日</span>
       <button class="btn" type="button" id="yr-all">整月</button>
       <span class="spacer"></span>
-      <button class="btn" type="button" id="yr-copy-t">複製限時區塊</button>
-      <button class="btn" type="button" id="yr-copy-m">複製一般錦標賽區塊</button>
+      <span>複製</span>
+      <select class="in" id="yr-rows" style="width:auto">
+        <option value="3-19">營業收入（第 3–19 列）</option>
+        <option value="24-46">業外收益～營業費用（第 24–46 列）</option>
+        <option value="3-46">全部（第 3–46 列，20–23 列留空）</option>
+        <option value="3-10">限時營業收入（第 3–10 列）</option>
+        <option value="13-19">一般錦標賽（第 13–19 列）</option>
+        <option value="24-27">業外收益（第 24–27 列）</option>
+        <option value="30-32">雜項統計（第 30–32 列）</option>
+        <option value="35-46">營業費用（第 35–46 列）</option>
+      </select>
       <button class="btn primary" type="button" id="yr-copy-all">複製選取日期</button>
     </div>
     <div class="card">
@@ -2134,8 +2143,44 @@ const YR_ROWS=[
   {r:16,b:"當日總獎池(含票券)",k:"mprize"},
   {r:17,b:"今日開設票券",k:"mtkv"},
   {r:18,a:"賽事優惠",b:"賽事優惠",k:"mdisc",span:2},
-  {r:19,b:"活動票券",k:"mact"}
+  {r:19,b:"活動票券",k:"mact"},
+  {r:20,gap:1},{r:21,gap:1},{r:22,gap:1},{r:23,gap:1},
+  {r:24,head:"業外收益",k:"xtot"},
+  {r:25,a:"貼咖盈餘",b:"",k:"xpl"},
+  {r:26,a:"入會費",b:"",k:"xjoin"},
+  {r:27,a:"新人活動營收",b:"",k:"xoth"},
+  {r:28,gap:1},
+  {r:29,head:"雜項統計"},
+  {r:30,a:"MTT帳上未過保金額",b:"",k:"zsup"},
+  {r:31,a:"獎池票券",b:"",k:"zpool"},
+  {r:32,a:"客人空抓款項",b:"",k:"zcr"},
+  {r:33,gap:1},
+  {r:34,head:"營業費用 [常日支出、由當天營收支付]"},
+  {r:35,a:"非常態人事支出",b:"",k:"e35"},
+  {r:36,a:"限時招待餐點",b:"",k:"e36"},
+  {r:37,a:"限時早鳥紅包",b:"",k:"e37"},
+  {r:38,a:"員工餐點",b:"",k:"e38"},
+  {r:39,a:"員工交通費用",b:"",k:"e39"},
+  {r:40,a:"客用水",b:"",k:"e40"},
+  {r:41,a:"行銷支出",b:"",k:"e41"},
+  {r:42,a:"舊帶新活動紅包",b:"",k:"e42"},
+  {r:43,a:"其他費用",b:"",k:"e43"},
+  {r:44,a:"消耗品補充",b:"",k:"e44"},
+  {r:45,a:"錯帳",b:"",k:"e45"},
+  {r:46,a:"營業費用　合計",b:"",k:"etot",cls:"tot"}
 ];
+/* 日報「日常支出」項目是自由輸入：依關鍵字歸到年報列，其餘歸「其他費用」（43） */
+function yrDailyRow(item){
+  const t=String(item||"");
+  if(/早鳥/.test(t))return 37;
+  if(/員工.*餐|員餐|員工伙食/.test(t))return 38;
+  if(/交通|車資|車馬|計程車|油資|停車/.test(t))return 39;
+  if(/水/.test(t)&&!/水電|水費/.test(t))return 40;
+  if(/行銷|廣告|美編|文宣/.test(t))return 41;
+  if(/舊帶新/.test(t))return 42;
+  if(/消耗|耗材|衛生紙|清潔|垃圾袋|紙杯|補充/.test(t))return 44;
+  return 43;
+}
 function yrepDay(date){
   const o={has:false,tg:0,tprize:0,tdisc:0,tact:0,tpr:0,thh:0,tpool:0,mg:0,mprize:0,mpool:0,mtkv:0,mdisc:0,mact:0,mpr:0};
   const raw=store.get("day:"+date);if(!raw)return o;
@@ -2146,6 +2191,16 @@ function yrepDay(date){
   });
   o.tnet=o.tg-o.tprize-o.tdisc-o.tact-o.tpr-o.thh;
   o.mnet=o.mg-o.mprize-o.mdisc-o.mact-o.mpr;
+  // 業外收益、雜項統計、營業費用（第 24–46 列）
+  const d=loadDay(date),R=compute(d);o.has=true;o.items=[];
+  o.xpl=R.pl;o.xjoin=num(d.join);o.xoth=R.E.oth;o.xtot=o.xpl+o.xjoin+o.xoth;
+  o.zsup=R.rows.reduce((x,c,i)=>x+(isMTT(d.sessions[i].type)&&num(d.sessions[i].n)>0?c.sup:0),0);
+  o.zpool=o.tpool+o.mpool;o.zcr=R.crNew;
+  for(let k=35;k<=45;k++)o["e"+k]=0;
+  o.e35=R.E.support;o.e36=R.E.meal;o.e42=R.E.ref;
+  (d.daily||[]).forEach(r=>{const a=num(r.amt);if(!a)return;const row=yrDailyRow(r.item);o["e"+row]+=a;o.items.push({item:(r.item||"").trim()||"（未填項目）",row,amt:a})});
+  o.e45=R.hasCount?-R.err:0;   // 錯帳：短少記正數（費用），溢收記負數
+  o.etot=0;for(let k=35;k<=45;k++)o.etot+=o["e"+k];
   return o;
 }
 function yrepData(m){
@@ -2172,7 +2227,7 @@ function renderYrep(){
   const wh=Y.days.map((d,ix)=>`<th data-yrday="${ix}">${wdOf(d.date)}</th>`).join("");
   const body=YR_ROWS.map(r=>{
     if(r.gap)return `<tr class="gap"><td class="rn">${r.r}</td><td colspan="${Y.days.length+3}"></td></tr>`;
-    if(r.head)return `<tr class="sec"><td class="rn">${r.r}</td><td class="la" colspan="2">${r.head}</td>${Y.days.map((d,ix)=>`<td data-yrday="${ix}"></td>`).join("")}<td class="sum"></td></tr>`;
+    if(r.head)return `<tr class="sec"><td class="rn">${r.r}</td><td class="la" colspan="2">${r.head}</td>${Y.days.map((d,ix)=>{const v=r.k?yrVal(d.o,r.k):"";return `<td data-yrday="${ix}">${v?fmt(+v):""}</td>`}).join("")}<td class="sum">${r.k?S0(Y.S[r.k]):""}</td></tr>`;
     const la=r.a!==undefined?`<td class="la"${r.span?` rowspan="${r.span}"`:""}${r.b===""?' colspan="2"':""}>${esc(r.a)}${r.sub?`<small>${esc(r.sub)}</small>`:""}</td>`:"";
     const lb=r.b!==""?`<td class="lb">${esc(r.b)}</td>`:"";
     const cells=Y.days.map((d,ix)=>{const v=yrVal(d.o,r.k);return `<td data-yrday="${ix}" class="${v?"":"z"}">${v?fmt(+v):""}</td>`}).join("");
@@ -2181,9 +2236,16 @@ function renderYrep(){
   $("yr-table").innerHTML=`<thead><tr><th class="rn">列</th><th colspan="2" style="text-align:center">${Y.mo} 月</th>${dh}<th class="sum" style="color:#202124">本月合計</th></tr>
     <tr><th class="rn">2</th><th colspan="2" style="text-align:left">限時營業收入</th>${wh}<th class="sum"></th></tr></thead><tbody>${body}</tbody>`;
   const mpr=Y.days.filter(d=>d.o.mpr);
-  $("yr-warn").innerHTML=mpr.length?`<p class="note" style="color:var(--bad)">一般錦標賽有登記公關票券（${mpr.map(d=>`${Y.mo}/${d.i} ${fmt(d.o.mpr)}`).join("、")}），年報沒有這一列，已從「扣除優惠後收益」扣除。</p>`:"";
-  $("yr-note").innerHTML=`複製的內容只有數字（不含標題、星期與本月合計），0 與未營業的日子留空。<b>選日期</b>：在表格上按住拖曳（或點一天、再 Shift ＋ 點另一天），放開就會複製第 3–19 列；也可以在上方輸入「日期 ○ 到 ○ 日」再按「複製選取日期」。<b>貼上位置</b>：在年報點選「起始那一天」那一欄的第 3 列再貼上；<b>限時區塊</b>貼在第 3 列、<b>一般錦標賽區塊</b>貼在第 13 列（一樣從起始那一天開始，跟著選取的日期）。<br>
-    注意：貼上會覆蓋目標格子，若年報的合計列（第 10、13 列）原本是公式，會被數字取代（數字相同）。獎池票券、今日開設票券只列出、不從收益扣除（兌用時由金庫補足）。`;
+  const W1=mpr.length?`<p class="note" style="color:var(--bad)">一般錦標賽有登記公關票券（${mpr.map(d=>`${Y.mo}/${d.i} ${fmt(d.o.mpr)}`).join("、")}），年報沒有這一列，已從「扣除優惠後收益」扣除。</p>`:"";
+  const it={};Y.days.forEach(d=>(d.o.items||[]).forEach(x=>{const k=x.item+"|"+x.row;it[k]=it[k]||{item:x.item,row:x.row,amt:0,n:0,days:[]};it[k].amt+=x.amt;it[k].n++;if(it[k].days.length<6)it[k].days.push(d.i)}));
+  const IL=Object.values(it).sort((p,q)=>p.row-q.row||q.amt-p.amt);
+  const RN=r=>(YR_ROWS.find(x=>x.r===r)||{}).a||"";
+  const W2=IL.length?`<details class="note" style="margin:8px 0"><summary>日常支出分類對照（本月 ${IL.length} 種項目，依項目文字自動歸類，對不上請改日報的項目名稱）</summary>
+    <table class="hist" style="min-width:0;width:auto;margin-top:6px"><thead><tr><th>日報項目</th><th>歸到年報</th><th>筆數</th><th>金額</th><th>日期</th></tr></thead><tbody>${IL.map(x=>`<tr><td>${esc(x.item)}</td><td style="text-align:left">第 ${x.row} 列 ${RN(x.row)}</td><td>${x.n}</td><td>${fmt(x.amt)}</td><td>${x.days.join("、")}${x.n>x.days.length?"…":""}</td></tr>`).join("")}</tbody></table></details>`:"";
+  $("yr-warn").innerHTML=W1+W2;
+  $("yr-note").innerHTML=`複製的內容只有數字（不含標題、星期與本月合計），0 與未營業的日子留空。先在上方選要複製的列，再在表格上按住拖曳選日期（或點一天、再 Shift ＋ 點另一天），放開就會複製；也可以輸入「日期 ○ 到 ○ 日」再按複製。<b>貼上位置</b>：在年報點選「起始那一天」那一欄、所選範圍的第一列（例如第 3 列或第 24 列）再貼上。<br>
+    第 24–46 列：業外收益＝貼咖盈餘＋入會費＋其他收入（日報「其他收入」全部列在「新人活動營收」）；MTT 帳上未過保金額＝MTT 保證補足；獎池票券＝限時＋MTT 玩家用獎池票券報名的金額；客人空抓款項＝當天新增掛帳（扣掉當天已回）；非常態人事＝日報人力支援；限時招待餐點＝日報限時餐點；舊帶新活動紅包＝日報舊帶新紅包；其他費用列依日報「日常支出」項目文字歸類（見上方對照）；錯帳＝應有現金 − 實際點收（短少為正數），沒有點收的日子留空。<br>
+    注意：貼上會覆蓋目標格子，若年報的合計列（第 10、13、24、46 列）原本是公式，會被數字取代（數字相同）。「全部」會把第 20–23 列清空。獎池票券、今日開設票券只列出、不從收益扣除（兌用時由金庫補足）。`;
   yrFix(Y);yrMark();
 }
 const S0=v=>Math.round(v||0)?fmt(v):"";
@@ -2218,15 +2280,15 @@ $("yr-table").addEventListener("mouseover",e=>{
   if(!YRS.drag)return;const c=e.target.closest("[data-yrday]");if(!c)return;
   const i=+c.dataset.yrday;if(i!==YRS.b){YRS.a=YRS.anchor;YRS.b=i;yrMark()}
 });
-document.addEventListener("mouseup",()=>{if(!YRS.drag)return;YRS.drag=false;yrCopyRange(3,19,"（第 3–19 列）")});
+const yrRows=()=>{const [f,t]=($("yr-rows").value||"3-19").split("-").map(Number);return [f,t]};
+const yrCopySel=()=>{const [f,t]=yrRows();yrCopyRange(f,t,`（第 ${f}–${t} 列）`)};
+document.addEventListener("mouseup",()=>{if(!YRS.drag)return;YRS.drag=false;yrCopySel()});
 ["yr-from","yr-to"].forEach(id=>$(id).addEventListener("change",()=>{
   const n=+$("yr-from").max||31,cl=v=>Math.min(n,Math.max(1,Math.round(num(v))||1))-1;
   YRS.a=cl($("yr-from").value);YRS.b=cl($("yr-to").value);YRS.anchor=YRS.a;yrMark();
 }));
 $("yr-all").addEventListener("click",()=>{YRS.a=0;YRS.b=+$("yr-from").max-1;YRS.anchor=0;yrMark()});
-$("yr-copy-all").addEventListener("click",()=>yrCopyRange(3,19,"（第 3–19 列）"));
-$("yr-copy-t").addEventListener("click",()=>yrCopyRange(3,10,"限時區塊"));
-$("yr-copy-m").addEventListener("click",()=>yrCopyRange(13,19,"一般錦標賽區塊"));
+$("yr-copy-all").addEventListener("click",yrCopySel);
 
 /* ================= 貼咖統整 ================= */
 let plScope="month";
