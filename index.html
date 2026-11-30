@@ -120,6 +120,14 @@ select.in{padding-right:4px}
 .v-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .v-form .f{width:150px}.v-form .f.grow{flex:1;min-width:200px}
 .v-form .btn{height:34px}
+.v-auth{flex-basis:100%;border:1px solid var(--line,#e3e6ec);border-radius:8px;padding:8px 12px;background:#f8fafc;font-size:13px;line-height:1.9}
+.v-auth .ar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.v-auth select{width:auto;height:30px;padding:2px 6px}
+.v-auth .ok{color:var(--good,#1a7f4b);font-weight:700}.v-auth .ng{color:var(--bad,#c62828);font-weight:700}
+.v-auth .mut{color:var(--muted)}
+.va-ranks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:13px}
+#va-table td.bad{color:var(--bad,#c62828);font-weight:700}
+.ubar{display:inline-block;width:70px;height:7px;background:#e8eaed;border-radius:4px;vertical-align:middle;margin-right:6px;overflow:hidden}.ubar i{display:block;height:100%;background:#1a73e8}.ubar i.over{background:#c62828}
 #view-supay [data-spyonly][hidden]{display:none!important}
 .tag{display:inline-block;font:500 12px var(--f-body);border-radius:4px;padding:1px 7px}
 .tag.t-out{background:var(--bad-bg);color:var(--bad)}.tag.t-in{background:var(--good-bg);color:var(--good)}.tag.t-count{background:var(--head);color:var(--ink-2)}
@@ -1131,6 +1139,17 @@ body{background:var(--bg);color:var(--ink)}
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>本月請款：依類別</h2></div><table class="amoeba" id="v-bycat"></table></div>
       <div class="card"><div class="card-h"><h2>本月請款：依請款人</h2></div><table class="amoeba" id="v-byper"></table></div>
+    </div>
+    <div class="card" id="v-auth-card">
+      <div class="card-h"><h2>授權預算與使用檢討 <span class="sub" id="va-sub"></span></h2>
+        <span class="spacer"></span>
+        <label class="chk"><input type="checkbox" id="va-all"> 顯示全部人員</label>
+        <button class="btn" type="button" id="va-csv">匯出 CSV</button>
+      </div>
+      <div class="tbl-wrap"><table class="hist" id="va-table"></table></div>
+      <div id="va-un"></div>
+      <div class="va-ranks"><span>職位順序（由上到下＝上級到下級）</span><input class="in" id="va-ranks" style="flex:1;min-width:260px"><button class="btn sm" type="button" id="va-ranks-save">儲存職位順序</button></div>
+      <p class="note" id="va-note"></p>
     </div>
   </section>
 
@@ -2599,7 +2618,7 @@ const SHS=["早","跨","晚"];
 // 以姓名產生 id：多台電腦各自升級時 id 一致，雲端合併才不會重複
 function normPerson(p){if(!p.id)p.id=String(p.name||"").trim()?"p:"+String(p.name).trim():uid();if(!KINDS.includes(p.kind))p.kind="正職";if(!p.branch)p.branch=cfg.homeBranch||(cfg.branches||[])[0]||"竹科旗艦館";
   if(!Array.isArray(p.shifts))p.shifts=[];["role","contact","note","hours"].forEach(k=>{if(p[k]==null)p[k]=""});if(p.rate==null)p.rate="";if(p.travel==null)p.travel="";if(p.active==null)p.active=true;
-  if(p.code==null)p.code="";if(p.pay==null)p.pay="";/* pay：""＝依身分預設（正職→月薪，其他→領現） */return p}
+  if(p.code==null)p.code="";if(p.pay==null)p.pay="";if(p.rank==null)p.rank="";/* rank：零用金授權預算職位（cfg.ranks） *//* pay：""＝依身分預設（正職→月薪，其他→領現） */return p}
 function staffNames(){return cfg.people.filter(p=>p.active!==false&&p.kind!=="外部支援").map(p=>p.name)}   // 店內人員選單不含外部支援
 function addPerson(name,role,extra){
   name=String(name||"").trim();if(!name)return false;
@@ -2626,11 +2645,12 @@ function renderPeople(){
   L.sort((a,b)=>(a.p.active===false)-(b.p.active===false)||ord(a.p)-ord(b.p)||a.i-b.i);
   $("p-count").textContent=`顯示 ${L.length} 位／共 ${cfg.people.length} 位`;
   const sel=(i,f,list,v)=>`<select class="in" data-pi="${i}" data-pf="${f}" style="width:auto">${list.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("")}${v&&!list.includes(v)?`<option selected>${esc(v)}</option>`:""}</select>`;
-  $("p-table").innerHTML=`<thead><tr><th>姓名</th><th>員工代號</th><th>職稱</th><th>身分</th><th>薪資方式</th><th>館別</th><th>時薪</th><th>車馬費</th><th>平常時段（依班表推測）</th><th>聯絡方式</th><th>備註</th><th>在職</th><th></th></tr></thead><tbody>`+
+  $("p-table").innerHTML=`<thead><tr><th>姓名</th><th>員工代號</th><th>職稱</th><th>職位</th><th>身分</th><th>薪資方式</th><th>館別</th><th>時薪</th><th>車馬費</th><th>平常時段（依班表推測）</th><th>聯絡方式</th><th>備註</th><th>在職</th><th></th></tr></thead><tbody>`+
     (L.map(({p,i})=>`<tr class="${p.active===false?"off":""}">
       <td><input class="in" data-pi="${i}" data-pf="name" value="${esc(p.name)}" style="width:96px"></td>
       <td><input class="in" data-pi="${i}" data-pf="code" value="${esc(p.code||"")}" placeholder="代號" style="width:64px"></td>
       <td><input class="in" data-pi="${i}" data-pf="role" value="${esc(p.role)}" placeholder="職稱" style="width:80px"></td>
+      <td><select class="in" data-pi="${i}" data-pf="rank" style="width:auto" title="零用金授權預算的上下級順序">${["",...ranks()].map(x=>`<option value="${esc(x)}"${(p.rank||"")===x?" selected":""}>${x?esc(x):"—"}</option>`).join("")}${p.rank&&!ranks().includes(p.rank)?`<option selected>${esc(p.rank)}</option>`:""}</select></td>
       <td>${sel(i,"kind",KINDS,p.kind)}</td><td><select class="in" data-pi="${i}" data-pf="pay" style="width:auto" title="月薪：有打卡、薪資由原屬館發；領現：無打卡、在哪館領現金就算哪館付">${["","月薪","領現"].map(x=>`<option value="${x}"${(p.pay||"")===x?" selected":""}>${x||`預設（${payType(Object.assign({},p,{pay:""}))}）`}</option>`).join("")}</select></td><td>${sel(i,"branch",cfg.branches,p.branch)}</td>
       <td><input class="in n" data-pi="${i}" data-pf="rate" value="${esc(show(p.rate))}" inputmode="numeric"></td>
       <td><input class="in n" data-pi="${i}" data-pf="travel" value="${esc(show(p.travel))}" inputmode="numeric"></td>
@@ -2639,7 +2659,7 @@ function renderPeople(){
       <td><input class="in" data-pi="${i}" data-pf="note" value="${esc(p.note)}" style="width:104px"></td>
       <td><input type="checkbox" data-pi="${i}" data-pf="active"${p.active!==false?" checked":""} aria-label="在職"></td>
       <td><button type="button" class="icon-x" data-pdel="${i}" aria-label="刪除">×</button></td></tr>`).join("")
-     ||`<tr><td colspan="14" style="text-align:center;color:var(--muted);padding:24px">${cfg.people.length?"沒有符合條件的人員":"還沒有人員，從上面新增第一位。"}</td></tr>`)+`</tbody>`;
+     ||`<tr><td colspan="15" style="text-align:center;color:var(--muted);padding:24px">${cfg.people.length?"沒有符合條件的人員":"還沒有人員，從上面新增第一位。"}</td></tr>`)+`</tbody>`;
 }
 $("p-form").addEventListener("submit",e=>{e.preventDefault();
   const n=$("p-name").value.trim();if(!n)return;
@@ -3505,6 +3525,59 @@ let vault=store.get("vault")||[];
 let vKind="out";
 const VK={out:"請款",in:"補充",count:"盤點"};
 const saveVault=()=>store.set("vault",vault);
+
+/* ================= 授權預算（零用金請款額度，2026-11-30 新增） =================
+   cfg.ranks      職位順序（上級→下級），預設 DEF_RANKS；人員 p.rank 取其中一個
+   cfg.authBud    {"YYYY-MM":{姓名:每月預算}}：某月改過就從該月起沿用，之後月份沒改就用最近一次
+   cfg.authStart  開始適用月份（預設 2026-12）；之前的請款不要求授權
+   vault 請款紀錄 e.auth=[{who,amt}]：第 0 筆＝額度歸屬人（自己或授權的上級），之後＝向直屬上一級借的額度（層層往上）
+   預算留白＝0；最上層職位（老闆）留白＝不限額度 */
+const DEF_RANKS=["老闆","店長","副店長","幹部","正職","PT"];
+function ranks(){return Array.isArray(cfg.ranks)&&cfg.ranks.length?cfg.ranks:DEF_RANKS}
+function authStart(){return cfg.authStart||"2026-12"}
+function authPeople(){return cfg.people.filter(p=>p.active!==false&&p.kind!=="外部支援")}
+function rankOf(name){const p=cfg.people.find(x=>x.name===name);return p&&p.rank?ranks().indexOf(p.rank):-1}
+function authBudMap(m){const B=cfg.authBud||{};const ks=Object.keys(B).filter(k=>k<=m).sort();return ks.length?B[ks[ks.length-1]]:{}}
+function authBudget(name,m){const v=authBudMap(m)[name];if(v===""||v==null)return rankOf(name)===0?Infinity:0;return num(v)}
+function authUse(m,skipId){const U={};vault.forEach(e=>{if(e.kind!=="out"||!(e.date||"").startsWith(m)||e.id===skipId||!Array.isArray(e.auth))return;
+  e.auth.forEach((a,i)=>{const u=U[a.who]=U[a.who]||{own:0,lent:0,n:0};if(i===0){u.own+=num(a.amt);u.n++}else u.lent+=num(a.amt)})});return U}
+function authRem(name,m,U){const u=U[name]||{own:0,lent:0};return authBudget(name,m)-u.own-u.lent}
+function authUpLevel(name){   // 直屬上一級：比自己高、最近一個有人的職位
+  const r=rankOf(name);if(r<=0)return null;
+  for(let k=r-1;k>=0;k--){const ps=authPeople().filter(p=>p.rank===ranks()[k]&&p.name!==name).map(p=>p.name);if(ps.length)return {rank:ranks()[k],people:ps}}
+  return null}
+function authPlan(holder,amt,m,picks,U){   // picks[step]＝第 step 次向上借時選的人
+  const lines=[];let need=amt,cur=holder,step=0,err="";const used=new Set();
+  while(cur&&!used.has(cur)){used.add(cur);
+    const rem=authRem(cur,m,U),take=Math.max(0,Math.min(need,rem));
+    const L={who:cur,rem,take};lines.push(L);need-=take;if(need<=0)break;
+    if(rankOf(cur)<0){err=`「${cur}」還沒設定職位，無法向上借額度（請到員工名冊或下方表格設定職位）`;break}
+    const up=authUpLevel(cur);if(!up){err="已經借到最上層，額度仍不足，請調整授權預算";break}
+    const byRem=up.people.slice().sort((a,b)=>authRem(b,m,U)-authRem(a,m,U));
+    L.up=up;L.pick=up.people.includes(picks[step])?picks[step]:byRem[0];cur=L.pick;step++}
+  return {lines,short:Math.max(0,need),err};
+}
+const fmtB=v=>v===Infinity?"不限":fmt(v);
+let AUTHF={holder:"",picks:[]};
+function renderAuthBox(){
+  const box=$("vf-auth");if(!box)return;
+  const date=$("vf-date").value||todayISO(),m=date.slice(0,7),req=$("vf-req")?$("vf-req").value:"",amt=num($("vf-amt").value);
+  if(m<authStart()){box.innerHTML=`<span class="mut">授權預算自 ${authStart().replace("-"," 年 ")} 月起適用，這筆不需要填授權額度。</span>`;return}
+  if(!req||req==="__new"){box.innerHTML=`<span class="mut">選擇請款人後，這裡會顯示可用的授權額度。</span>`;return}
+  const U=authUse(m),rq=rankOf(req);
+  const holders=[req,...authPeople().filter(p=>{const r=ranks().indexOf(p.rank);return p.name!==req&&p.rank&&r>=0&&(rq<0||r<rq)}).sort((a,b)=>ranks().indexOf(a.rank)-ranks().indexOf(b.rank)).map(p=>p.name)];
+  if(!holders.includes(AUTHF.holder))AUTHF.holder=req;
+  const who=n=>{const p=cfg.people.find(x=>x.name===n);return `${esc(n)}${p&&p.rank?`（${esc(p.rank)}）`:""}`};
+  const hsel=`<select class="in" id="vf-auth-h">${holders.map(n=>`<option value="${esc(n)}"${n===AUTHF.holder?" selected":""}>${n===req?"請款人自己：":"上級授權："}${who(n)}　餘額 ${fmtB(authRem(n,m,U))}</option>`).join("")}</select>`;
+  const P=authPlan(AUTHF.holder,amt,m,AUTHF.picks,U);
+  const rows=P.lines.map((L,i)=>{
+    const b=authBudget(L.who,m),u=U[L.who]||{own:0,lent:0};
+    const line=`<div class="ar">${i?"↳ ":""}<b>${who(L.who)}</b><span class="mut">本月預算 ${fmtB(b)}｜已用 ${fmt(u.own+u.lent)}｜餘額 ${fmtB(L.rem)}</span>${amt?`→ 這筆扣 <b>${fmt(L.take)}</b>，扣除後餘額 <b>${fmtB(L.rem-L.take)}</b>`:""}</div>`;
+    const nxt=L.up?`<div class="ar"><span class="ng">不足 ${fmt(amt-P.lines.slice(0,i+1).reduce((x,y)=>x+y.take,0))}</span>，需向直屬上一級（${esc(L.up.rank)}）借額度：<select class="in" data-authp="${i}">${L.up.people.map(n=>`<option value="${esc(n)}"${n===L.pick?" selected":""}>${who(n)}　餘額 ${fmtB(authRem(n,m,U))}</option>`).join("")}</select></div>`:"";
+    return line+nxt}).join("");
+  const st=!amt?`<span class="mut">輸入金額後計算</span>`:P.short?`<span class="ng">✗ ${esc(P.err)}（還差 ${fmt(P.short)}），無法新增</span>`:P.lines.length>1?`<span class="ok">✓ 已向上借足額度，可以新增</span>`:`<span class="ok">✓ 額度足夠</span>`;
+  box.innerHTML=`<div class="ar"><b>授權額度</b>${hsel}${st}</div>${amt||P.lines[0].rem!==undefined?rows:""}`;
+}
 const nowTime=()=>{const d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
 function pettyFromDays(){
   const out=[];store.days().forEach(x=>{const d=store.get("day:"+x);if(!d||!d.petty)return;
@@ -3535,7 +3608,8 @@ function renderVaultForm(){
     <label class="f"><span>${isCount?"實點金庫現金":"金額"}</span><input class="in n" id="vf-amt" inputmode="numeric"></label>
     ${isCount?"":`<label class="f"><span>${vKind==="in"?"存入人":"請款人"}</span>${personSel("vf-req","","選擇人員","id")}</label>`}
     <label class="f"><span>經手人</span>${personSel("vf-hand","","選擇人員","id")}</label>
-    <button class="btn primary" type="button" id="vf-add">${isCount?"記錄盤點":"新增紀錄"}</button>${isCount?`<button class="btn" type="button" id="vf-reset" title="以輸入的實點金額重新起算，誤差歸零">重置金庫</button>`:""}`;
+    <button class="btn primary" type="button" id="vf-add">${isCount?"記錄盤點":"新增紀錄"}</button>${isCount?`<button class="btn" type="button" id="vf-reset" title="以輸入的實點金額重新起算，誤差歸零">重置金庫</button>`:""}${vKind==="out"?`<div class="v-auth" id="vf-auth"></div>`:""}`;
+  if(vKind==="out")renderAuthBox();
   $("v-hint").textContent=isCount?"盤點會以實點金額為準，並算出與帳面的誤差。第一次使用請先盤點一次，作為金庫起始金額。「重置金庫」會直接以輸入的金額為新的帳面金額、誤差顯示為 0（差額仍會記在財務報表的「零用金盤點重置調整」）。":"";
 }
 function renderVault(){
@@ -3553,19 +3627,85 @@ function renderVault(){
     <div class="kpi"><div class="k">本月請款</div><div class="v">${fmt(outSum)}</div></div>
     <div class="kpi"><div class="k">本月補充</div><div class="v">${fmt(inSum)}</div></div>
     <div class="kpi ${lastCount&&lastCount.diff?"bad":lastCount?"good":""}" style="grid-column:span 2"><div class="k">最近盤點${lastCount?` ${lastCount.date.slice(5).replace("-","/")} ${lastCount.time}`:""}</div><div class="v">${lastCount?(lastCount.diff==null?"起始 "+fmt(lastCount.amt):lastCount.reset?"已重置 "+fmt(lastCount.amt):(lastCount.diff?"誤差 "+fmt(lastCount.diff):"相符 ✓")):"尚未盤點"}</div></div>`;
-  $("v-table").innerHTML=`<thead><tr><th>日期</th><th>時間</th><th>類型</th><th>類別</th><th style="text-align:left">項目說明</th><th>請款人</th><th>經手人</th><th>金額</th><th>金庫餘額</th><th>誤差</th><th></th></tr></thead>
+  $("v-table").innerHTML=`<thead><tr><th>日期</th><th>時間</th><th>類型</th><th>類別</th><th style="text-align:left">項目說明</th><th>請款人</th><th>授權額度</th><th>經手人</th><th>金額</th><th>金庫餘額</th><th>誤差</th><th></th></tr></thead>
     <tbody>${shown.map(e=>`<tr><td>${e.date.slice(5).replace("-","/")} ${wdOf(e.date)}</td><td>${esc(e.time)}</td>
       <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${esc(e.cat||"")}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${esc(e.desc||"")}</td>
-      <td style="font-family:var(--f-body)">${esc(e.req||"")}</td><td style="font-family:var(--f-body)">${esc(e.hand||"")}</td>
+      <td style="font-family:var(--f-body)">${esc(e.req||"")}</td><td style="font-family:var(--f-body);font-size:12.5px;white-space:normal">${authTxt(e)}</td><td style="font-family:var(--f-body)">${esc(e.hand||"")}</td>
       <td class="${e.kind==="out"?"bad":e.kind==="in"?"ok":""}">${e.kind==="out"?"−":e.kind==="in"?"＋":""}${fmt(num(e.amt))}</td>
       <td><b>${fmt(e.after)}</b></td><td class="${e.diff?"bad":""}">${e.diff==null?"":e.diff?fmt(e.diff):"0"}${e.reset&&e.adj?`<div style="font-size:11.5px;color:var(--muted);font-weight:400">重置調整 ${fmt(e.adj)}</div>`:""}</td>
-      <td class="act">${e.auto?`<button type="button" class="btn sm" data-vopen="${e.date}">日報</button>`:`<button type="button" class="icon-x" data-vdel="${e._i}" aria-label="刪除">×</button>`}</td></tr>`).join("")||`<tr><td colspan="11" style="text-align:center;color:var(--muted);padding:24px;font-family:var(--f-body)">這個月沒有紀錄</td></tr>`}</tbody>`;
+      <td class="act">${e.auto?`<button type="button" class="btn sm" data-vopen="${e.date}">日報</button>`:`<button type="button" class="icon-x" data-vdel="${e._i}" aria-label="刪除">×</button>`}</td></tr>`).join("")||`<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:24px;font-family:var(--f-body)">這個月沒有紀錄</td></tr>`}</tbody>`;
   const group=key=>{const g={};inMonth.filter(e=>e.kind==="out").forEach(e=>{const k=e[key]||"（未填）";g[k]=(g[k]||0)+num(e.amt)});return Object.entries(g).sort((a,b)=>b[1]-a[1])};
   const tb=(rows)=>rows.length?`<tr><th>項目</th><th>金額</th></tr>`+rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${fmt(v)}</td></tr>`).join("")+`<tr><td><b>合計</b></td><td class="v"><b>${fmt(rows.reduce((s,r)=>s+r[1],0))}</b></td></tr>`:`<tr><td style="color:var(--muted)">本月沒有請款</td></tr>`;
   $("v-bycat").innerHTML=tb(group("cat"));$("v-byper").innerHTML=tb(group("req"));
+  renderAuthReview(m);
 }
+/* 授權額度顯示文字：「自己」或「王副店 1,800＋李店長 1,200」 */
+function authTxt(e){
+  if(e.kind!=="out"||e.auto)return "";
+  if(!Array.isArray(e.auth)||!e.auth.length)return (e.date||"")>=authStart()+"-01"?`<span class="tag t-out">未填</span>`:"";
+  const L=e.auth.filter((a,i)=>i===0||num(a.amt));
+  if(L.length===1)return L[0].who===e.req?"自己":esc(L[0].who)+"（授權）";
+  return L.map((a,i)=>`${i?"＋":""}${esc(a.who===e.req?"自己":a.who)} ${fmt(num(a.amt))}`).join("");
+}
+const authPlain=e=>{if(e.kind!=="out"||e.auto||!Array.isArray(e.auth))return "";const L=e.auth.filter((a,i)=>i===0||num(a.amt));return L.length===1?L[0].who:L.map(a=>`${a.who} ${num(a.amt)}`).join("＋")};
+/* 授權預算與使用檢討（跟著金庫紀錄的月份） */
+function authRows(m){
+  const U=authUse(m),R0=ranks(),showAll=$("va-all").checked,bm=authBudMap(m);
+  let L=authPeople().map(p=>{const b=authBudget(p.name,m),u=U[p.name]||{own:0,lent:0,n:0};return {p,ri:p.rank?R0.indexOf(p.rank):-1,set:bm[p.name]!=null&&bm[p.name]!=="",b,own:u.own,lent:u.lent,n:u.n,used:u.own+u.lent,rem:b-u.own-u.lent}});
+  if(!showAll)L=L.filter(r=>r.p.rank||r.set||r.used);
+  L.sort((a,b)=>(a.ri<0)-(b.ri<0)||a.ri-b.ri||a.p.name.localeCompare(b.p.name,"zh-Hant"));
+  return L;
+}
+function renderAuthReview(m){
+  if(!$("va-table"))return;
+  $("va-sub").textContent=`${m.replace("-"," 年 ")} 月${m<authStart()?`（${authStart().replace("-"," 年 ")} 月起適用）`:""}`;
+  const L=authRows(m),R0=ranks();
+  const rsel=r=>`<select class="in" data-ar="${esc(r.p.name)}" style="width:auto">${["",...R0].map(x=>`<option value="${esc(x)}"${(r.p.rank||"")===x?" selected":""}>${x?esc(x):"未設定"}</option>`).join("")}</select>`;
+  const pct=r=>r.b===Infinity||!r.b?(r.used&&!r.b?`<span class="ubar"><i class="over" style="width:100%"></i></span>超標`:""):(()=>{const v=r.used/r.b*100;return `<span class="ubar"><i class="${v>100?"over":""}" style="width:${Math.min(100,v)}%"></i></span>${v.toFixed(0)}%`})();
+  const bv=r=>{const v=authBudMap(m)[r.p.name];return v==null||v===""?"":fmt(num(v))};
+  const T={b:0,own:0,lent:0};L.forEach(r=>{if(r.b!==Infinity)T.b+=r.b;T.own+=r.own;T.lent+=r.lent});
+  $("va-table").innerHTML=`<thead><tr><th>職位</th><th style="text-align:left">姓名</th><th>每月預算</th><th title="請款時直接用這個人的額度（自己請款，或授權下屬用他的額度）">直接使用</th><th title="下級額度不足時向上借走的金額">被下級借用</th><th>已用合計</th><th>餘額</th><th style="text-align:left">使用率</th></tr></thead><tbody>${L.map(r=>`<tr>
+    <td>${rsel(r)}</td><td style="text-align:left;font-family:var(--f-body)"><b>${esc(r.p.name)}</b> <span style="color:var(--muted);font-size:12px">${esc(r.p.branch?shortBr(r.p.branch):"")}</span></td>
+    <td><input class="in n" data-ab="${esc(r.p.name)}" value="${bv(r)}" placeholder="${r.ri===0?"不限":"0"}" inputmode="numeric" style="width:96px"></td>
+    <td>${r.own?fmt(r.own):""}${r.n?` <span style="color:var(--muted);font-size:11.5px">${r.n} 筆</span>`:""}</td><td>${r.lent?fmt(r.lent):""}</td><td>${r.used?fmt(r.used):""}</td>
+    <td class="${r.rem<0?"bad":""}">${fmtB(r.rem)}</td><td style="text-align:left;white-space:nowrap">${pct(r)}</td></tr>`).join("")||`<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:20px">還沒有人設定職位或預算。勾「顯示全部人員」後設定職位與每月預算。</td></tr>`}
+    ${L.length?`<tr class="sum-row"><td></td><td style="text-align:left"><b>合計</b></td><td><b>${fmt(T.b)}</b></td><td><b>${fmt(T.own)}</b></td><td><b>${fmt(T.lent)}</b></td><td><b>${fmt(T.own+T.lent)}</b></td><td></td><td></td></tr>`:""}</tbody>`;
+  // 未填授權的請款（適用月份起）
+  const un=m>=authStart()?vault.map((e,i)=>({e,i})).filter(({e})=>e.kind==="out"&&(e.date||"").startsWith(m)&&(!Array.isArray(e.auth)||!e.auth.length)):[];
+  const ppl=authPeople().filter(p=>p.rank).sort((a,b)=>R0.indexOf(a.rank)-R0.indexOf(b.rank)).map(p=>p.name);
+  $("va-un").innerHTML=un.length?`<h3 style="margin:14px 0 6px;font-size:14px;color:var(--bad)">未填授權額度的請款（${un.length} 筆）</h3>
+    <table class="hist" style="width:auto;min-width:0"><thead><tr><th>日期</th><th>類別</th><th style="text-align:left">項目說明</th><th>請款人</th><th>金額</th><th>歸到誰的額度</th></tr></thead><tbody>${un.map(({e,i})=>`<tr><td>${e.date.slice(5).replace("-","/")}</td><td>${esc(e.cat||"")}</td><td style="text-align:left">${esc(e.desc||"")}</td><td>${esc(e.req||"")}</td><td>${fmt(num(e.amt))}</td>
+      <td><select class="in" data-aun="${i}" style="width:auto"><option value="">選擇負責人…</option>${[...new Set([e.req,...ppl].filter(Boolean))].map(n=>`<option>${esc(n)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table>`:"";
+  $("va-ranks").value=R0.join(" > ");
+  $("va-note").innerHTML=`每月預算改過後，從 ${m.replace("-"," 年 ")} 月起沿用到之後的月份，直到下次再改（之前的月份不受影響）。預算留白＝0；最上層職位（${esc(R0[0])}）留白＝不限額度。請款時金額超過餘額，必須向直屬上一級借足額度才能新增；「直接使用」＝請款時直接扣這個人的額度（自己請款，或上級授權下屬使用）；「被下級借用」＝下級額度不足時向上借走的金額。未填授權額度的請款（例如授權預算開始前、或手動補登的）可以在上方指定歸到誰的額度，指定後不檢查額度，超過會顯示紅字。`;
+}
+$("va-all").addEventListener("change",()=>renderAuthReview($("v-month").value||todayISO().slice(0,7)));
+$("v-auth-card").addEventListener("change",e=>{
+  const m=$("v-month").value||todayISO().slice(0,7),t=e.target;
+  if(t.dataset.ab!=null){const nm=t.dataset.ab,v=t.value.trim();cfg.authBud=cfg.authBud||{};const cur={...authBudMap(m)};
+    if(v==="")delete cur[nm];else cur[nm]=num(v);cfg.authBud[m]=cur;saveCfg();renderAuthReview(m);if(vKind==="out")renderAuthBox();toast(`已更新「${nm}」${m.slice(5)} 月起的預算`);return}
+  if(t.dataset.ar!=null){const p=cfg.people.find(x=>x.name===t.dataset.ar);if(p){p.rank=t.value;saveCfg();renderAuthReview(m);if(vKind==="out")renderAuthBox()}return}
+  if(t.dataset.aun!=null&&t.value){const e2=vault[+t.dataset.aun];if(e2){e2.auth=[{who:t.value,amt:num(e2.amt)}];saveVault();renderVault();toast(`已歸到「${t.value}」的額度`)}}
+});
+$("va-ranks-save").addEventListener("click",()=>{
+  const L=[...new Set($("va-ranks").value.split(/[>＞,，、\s]+/).map(x=>x.trim()).filter(Boolean))];
+  if(!L.length){toast("請輸入職位，例如：老闆 > 店長 > 副店長");return}
+  const lost=[...new Set(cfg.people.filter(p=>p.rank&&!L.includes(p.rank)).map(p=>p.rank))];
+  cfg.ranks=L;saveCfg();renderVault();if(vKind==="out")renderAuthBox();
+  toast(lost.length?`已儲存。注意：「${lost.join("、")}」不在新的職位清單，這些人需要重新設定職位`:"已儲存職位順序")});
+$("va-csv").addEventListener("click",()=>{
+  const m=$("v-month").value||todayISO().slice(0,7);const L=authRows(m);
+  const q=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+  const H=["月份","職位","姓名","館別","每月預算","直接使用","直接使用筆數","被下級借用","已用合計","餘額","使用率"];
+  download(`授權預算檢討_${m}.csv`,"\ufeff"+[H.join(","),...L.map(r=>[m,r.p.rank||"",r.p.name,r.p.branch||"",r.b===Infinity?"不限":r.b,r.own,r.n,r.lent,r.used,r.b===Infinity?"不限":r.rem,r.b&&r.b!==Infinity?(r.used/r.b*100).toFixed(1)+"%":""].map(q).join(","))].join("\r\n"),"text/csv")});
 $("v-kind").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;vKind=b.dataset.v;renderVaultForm()});
-$("v-form").addEventListener("change",e=>{if(e.target.dataset.person&&e.target.value==="__new"){const nm=askNewPerson();const id=e.target.id;renderVaultForm();if(nm)$(id).value=nm}});
+$("v-form").addEventListener("change",e=>{if(e.target.dataset.person&&e.target.value==="__new"){const nm=askNewPerson();const id=e.target.id;renderVaultForm();if(nm)$(id).value=nm;if(vKind==="out")renderAuthBox();return}
+  if(vKind!=="out")return;const t=e.target;
+  if(t.id==="vf-auth-h"){AUTHF={holder:t.value,picks:[]};renderAuthBox()}
+  else if(t.dataset.authp!=null){const i=+t.dataset.authp;AUTHF.picks=AUTHF.picks.slice(0,i);AUTHF.picks[i]=t.value;renderAuthBox()}
+  else if(t.id==="vf-req"){AUTHF={holder:t.value,picks:[]};renderAuthBox()}
+  else if(t.id==="vf-date"||t.id==="vf-amt")renderAuthBox()});
+$("v-form").addEventListener("input",e=>{if(vKind==="out"&&e.target.id==="vf-amt")renderAuthBox()});
 $("v-form").addEventListener("focusout",e=>{if(e.target.id==="vf-amt"&&/\d/.test(e.target.value))e.target.value=fmt(num(e.target.value))});
 let vResetArm=0;
 $("v-form").addEventListener("click",e=>{
@@ -3581,6 +3721,11 @@ $("v-form").addEventListener("click",e=>{
   const rec={id:uid(),seq:Date.now(),kind:vKind,date:$("vf-date").value||todayISO(),time:$("vf-time").value||nowTime(),
     cat:vKind==="count"?"":$("vf-cat").value,desc:$("vf-desc").value.trim(),amt,req:vKind==="count"?"":$("vf-req").value,hand:$("vf-hand").value};
   if(vKind==="out"&&!rec.req){toast("請選擇請款人");return}
+  if(vKind==="out"&&rec.date.slice(0,7)>=authStart()){   // 授權預算：額度不足一定要向上借足才能存
+    const P=authPlan(AUTHF.holder||rec.req,amt,rec.date.slice(0,7),AUTHF.picks,authUse(rec.date.slice(0,7)));
+    if(P.short){toast("授權額度不足："+P.err);renderAuthBox();return}
+    rec.auth=P.lines.map(L=>({who:L.who,amt:L.take}))}
+  AUTHF={holder:"",picks:[]};
   vault.push(rec);saveVault();$("v-month").value=rec.date.slice(0,7);renderVaultForm();renderVault();
   const {bal}=vaultCalc();toast(`已記錄，金庫餘額 ${fmt(bal)}`);
 });
@@ -3591,8 +3736,8 @@ $("v-csv").addEventListener("click",()=>{
   const m=$("v-month").value;const {list}=vaultCalc();const rows=list.filter(e=>e.date.startsWith(m));
   if(!rows.length){toast("這個月沒有紀錄");return}
   const q=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
-  const H=["日期","時間","類型","類別","項目說明","金額","請款人","經手人","金庫餘額","誤差"];
-  download(`零用金庫_${m}.csv`,"﻿"+[H.join(","),...rows.map(e=>[e.date,e.time,e.reset?"盤點（重置）":VK[e.kind],e.cat,e.desc,e.kind==="out"?-num(e.amt):num(e.amt),e.req,e.hand,e.after,e.diff??""].map(q).join(","))].join("\r\n"),"text/csv");
+  const H=["日期","時間","類型","類別","項目說明","金額","請款人","經手人","金庫餘額","誤差","授權額度"];
+  download(`零用金庫_${m}.csv`,"﻿"+[H.join(","),...rows.map(e=>[e.date,e.time,e.reset?"盤點（重置）":VK[e.kind],e.cat,e.desc,e.kind==="out"?-num(e.amt):num(e.amt),e.req,e.hand,e.after,e.diff??"",authPlain(e)].map(q).join(","))].join("\r\n"),"text/csv");
 });
 
 /* ================================================================
@@ -4747,7 +4892,7 @@ const SH_DAY_H=["日期","星期","早班值班","早班櫃台","晚班值班","
 const SH_MEM_H=["日期","星期","會員ID","收取入會費","發放新人票券","備註"];
 const SH_SUP_H=["日期","星期","姓名","班別","時數","時薪","車資","總額"];
 const SH_SESS_H=["日期","星期","序","班別","類型","買入","場次","形式／賽事名稱","總人次","不計入獎池人次","桌數","保底／保證獎池","公關票券／優惠券","活動","賽事優惠","HHJP票券","獎池票券","含大祕寶","現金","應發獎金","營收補入","剩餘現金","發放現金","發放獎池票券","發放獎盃"];
-const SH_VAULT_H=["日期","時間","類型","類別","項目說明","金額","請款人","經手人","金庫餘額","盤點誤差"];
+const SH_VAULT_H=["日期","時間","類型","類別","項目說明","金額","請款人","經手人","金庫餘額","盤點誤差","授權額度"];
 const SH_CR_H=["掛帳日","玩家","場次","掛帳金額","已回帳","未收餘額","經手人","狀態","回帳紀錄"];
 const SH_TX_H=["日期","館別","收支","一級科目","二級科目","項目","金額","付款方式","付款日期","歸屬月份","預估","備註"];
 function shOps(k,v){
@@ -4764,7 +4909,7 @@ function shOps(k,v){
     return [{op:"upsert",sheet:"日報",header:SH_DAY_H,key:date,row:day},{op:"replace",sheet:"場次",header:SH_SESS_H,key:date,rows:sess},{op:"replace",sheet:"新會員",header:SH_MEM_H,key:date,rows:mems},
       {op:"replace",sheet:"支援人員",header:SH_SUP_H,key:date,rows:(d.support||[]).filter(r=>(r.who||"").trim()||num(r.amt)).map(r=>[date,wdOf(date),r.who||"",r.shift||"",r.hours??"",r.rate??"",r.travel??"",num(r.amt)])}]}
   if(k==="vault"){const {list}=vaultCalc();
-    return [{op:"rewrite",sheet:"零用金庫",header:SH_VAULT_H,rows:list.map(e=>[e.date,e.time||"",e.auto?"取出（日報）":e.reset?"盤點（重置）":(VK[e.kind]||e.kind),e.cat||"",e.desc||"",e.kind==="out"?-num(e.amt):num(e.amt),e.req||"",e.hand||"",e.after,e.reset&&e.adj?`0（重置調整 ${e.adj}）`:(e.diff??"")])}]}
+    return [{op:"rewrite",sheet:"零用金庫",header:SH_VAULT_H,rows:list.map(e=>[e.date,e.time||"",e.auto?"取出（日報）":e.reset?"盤點（重置）":(VK[e.kind]||e.kind),e.cat||"",e.desc||"",e.kind==="out"?-num(e.amt):num(e.amt),e.req||"",e.hand||"",e.after,e.reset&&e.adj?`0（重置調整 ${e.adj}）`:(e.diff??""),authPlain(e)])}]}
   if(k==="credit"){
     return [{op:"rewrite",sheet:"掛帳",header:SH_CR_H,rows:credit.filter(c=>c.player||num(c.amt)).slice().sort((a,b)=>a.date<b.date?-1:1).map(c=>[c.date,c.player||"",c.sess||"",num(c.amt),crPaidAmt(c),crLeft(c),c.hand||"",crOpen(c)?(crPaidAmt(c)?"部分回帳":"未收"):"已收清",crPays(c).map(p=>`${p.date} ${num(p.amt)} ${p.recv||""}${p.note?" "+p.note:""}`).join("；")])}]}
   if(k==="proj")return [{op:"rewrite",sheet:"活動專案",header:SH_PJ_H,rows:pjRows((v||[]).slice().sort((a,b)=>(a.start||"").localeCompare(b.start||"")))}];
