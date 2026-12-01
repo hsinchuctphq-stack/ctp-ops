@@ -3641,19 +3641,20 @@ function authUse(m,skipId){const U={};vault.forEach(e=>{if(e.kind!=="out"||!(e.d
   const k0=akey(e.auth[0].who,lineRank(e.auth[0]));
   e.auth.forEach((a,i)=>{const k=akey(a.who,lineRank(a));const u=U[k]=U[k]||{own:0,lent:0,up:0,n:0};if(i===0){u.own+=num(a.amt);u.n++}else{u.lent+=num(a.amt);const h=U[k0]=U[k0]||{own:0,lent:0,up:0,n:0};h.up+=num(a.amt)}})});return U}
 function authRem(n,r,m,U){const u=U[akey(n,r)]||{own:0,lent:0};return authBudget(n,r,m)-u.own-u.lent}
-function authUpLevel(r){   // 直屬上一級：比這個職位高、最近一個有人擔任的職位
+function authUpLevel(r,ex){   // 直屬上一級：比這個職位高、最近一個有人擔任的職位；ex＝不能借的人（本人，2026-12-01），該層只有本人就再往上一級
   const i=rIdx(r);if(i<=0)return null;
-  for(let k=i-1;k>=0;k--){const ps=authPeople().filter(p=>pRanks(p).includes(ranks()[k])).map(p=>p.name);if(ps.length)return {rank:ranks()[k],people:ps}}
+  for(let k=i-1;k>=0;k--){const ps=authPeople().filter(p=>pRanks(p).includes(ranks()[k])).map(p=>p.name).filter(n=>!(ex&&ex.has(n)));if(ps.length)return {rank:ranks()[k],people:ps}}
   return null}
-function authPlan(hn,hr,amt,m,picks,U){   // hn/hr＝使用的預算（人、職位）；picks[step]＝第 step 次向上借時選的人
+function authPlan(hn,hr,amt,m,picks,U,req){   // hn/hr＝使用的預算（人、職位）；picks[step]＝第 step 次向上借時選的人；req＝請款人
   const lines=[];let need=amt,cn=hn,cr=hr,step=0,err="";
+  const ex=new Set([hn]);if(req)ex.add(req);   // 本人不能跟本人借：請款人、預算負責人、已借過的人都不能再當借出人
   for(let g=0;g<30;g++){
     const rem=authRem(cn,cr,m,U),take=Math.max(0,Math.min(need,rem,authOne(cn,cr,m)));   // 每層最多扣到：餘額、單筆上限
     const L={who:cn,rank:cr,rem,take};lines.push(L);need-=take;if(need<=0)break;
     if(!cr){err=`「${cn}」還沒設定職位，沒有可用的預算（請到員工名冊或下方表格設定職位）`;break}
-    const up=authUpLevel(cr);if(!up){err="已經借到最上層，額度仍不足，請調整授權預算";break}
+    const up=authUpLevel(cr,ex);if(!up){err="向上已沒有其他人可借（不能向自己借），額度仍不足，請調整授權預算";break}
     const byRem=up.people.slice().sort((a,b)=>authRem(b,up.rank,m,U)-authRem(a,up.rank,m,U));
-    L.up=up;L.pick=up.people.includes(picks[step])?picks[step]:byRem[0];cn=L.pick;cr=up.rank;step++}
+    L.up=up;L.pick=up.people.includes(picks[step])?picks[step]:byRem[0];cn=L.pick;cr=up.rank;ex.add(cn);step++}
   return {lines,short:Math.max(0,need),err};
 }
 function authHolders(req){   // 請款人可用的預算：自己的每個職位＋上級授權（比請款人最高職位更高的人＋職位）
@@ -3713,7 +3714,7 @@ function renderApBox(){
   const U=authUse(m),H=authHolders(req),all=[...H.own,...H.sup];
   if(!all.some(([n,r])=>akey(n,r)===APF.hk))APF={hk:akey(...H.own[0]),picks:[]};
   const opt=([n,r])=>`<option value="${esc(akey(n,r))}"${akey(n,r)===APF.hk?" selected":""}>${whoR(n,r)}　餘額 ${fmtB(authRem(n,r,m,U))}　單筆 ${fmtB(authOne(n,r,m))}</option>`;
-  const [hn,hr]=asplit(APF.hk);const P=authPlan(hn,hr,amt,m,APF.picks,U);
+  const [hn,hr]=asplit(APF.hk);const P=authPlan(hn,hr,amt,m,APF.picks,U,req);
   const ap=appApprovers({req,hk:APF.hk});
   const pend=AREQ.filter(a=>a.hk===APF.hk&&appStatus(a)==="已核准").reduce((x,a)=>x+num(a.amt),0);
   box.innerHTML=`<div class="ar"><b>使用哪筆預算</b><select class="in" id="ap-h"><optgroup label="${esc(req)} 自己的預算">${H.own.map(opt).join("")}</optgroup>${H.sup.length?`<optgroup label="上級授權">${H.sup.map(opt).join("")}</optgroup>`:""}</select>${planStatus(P,amt)}</div>
@@ -3732,7 +3733,7 @@ $("ap-form").addEventListener("click",e=>{if(e.target.id!=="ap-add")return;
   const date=$("ap-date").value||todayISO(),m=date.slice(0,7),req=$("ap-req").value,amt=num($("ap-amt").value);
   if(!req||req==="__new"){toast("請選擇請款人");return}if(!(amt>0)){toast("請輸入金額");return}
   if(m<authStart()){toast(`授權預算自 ${authStart().replace("-"," 年 ")} 月起適用`);return}
-  const [hn,hr]=asplit(APF.hk);const P=authPlan(hn,hr,amt,m,APF.picks,authUse(m));
+  const [hn,hr]=asplit(APF.hk);const P=authPlan(hn,hr,amt,m,APF.picks,authUse(m),req);
   if(P.short){toast("額度不足，無法送出："+P.err);return}
   const cat=$("ap-cat").value,branch=$("ap-br").value||cfg.homeBranch;
   if(cat===PJ_CAT&&!PJ.some(x=>x.id===APF.pj)){toast("活動支出請選擇活動專案");return}
@@ -3753,7 +3754,7 @@ function renderApTable(m){
   $("ap-table").innerHTML=`<thead><tr><th>編號</th><th>申請日</th><th>請款人</th><th>使用預算</th><th style="text-align:left">類別・項目</th><th>金額</th><th style="text-align:left">預計扣款（申請時）</th><th>狀態</th><th style="text-align:left">審核</th><th></th></tr></thead><tbody>${L.map(a=>{
     const s=appStatus(a),[hn,hr]=asplit(a.hk),ap=appApprovers(a),paid=appPaid(a);
     let act="";
-    if(s==="待審核"){const P=authPlan(hn,hr,num(a.amt),(a.date||"").slice(0,7),a.picks||[],authUse((a.date||"").slice(0,7)));
+    if(s==="待審核"){const P=authPlan(hn,hr,num(a.amt),(a.date||"").slice(0,7),a.picks||[],authUse((a.date||"").slice(0,7)),a.req);
       act=`<select class="in" data-apv="${a.id}" style="width:auto">${ap.people.map(n=>`<option>${esc(n)}</option>`).join("")}</select> <button class="btn sm primary" type="button" data-apok="${a.id}">核准</button> <button class="btn sm" type="button" data-apno="${a.id}">駁回</button>${P.short?`<div class="ng" style="font-size:12px">目前額度不足 ${fmt(P.short)}</div>`:""}`}
     else if(s==="已駁回")act=`${esc(a.approver||"")} 駁回${a.note?`：${esc(a.note)}`:""}`;
     else if(s==="已取消")act=`<span class="mut">已取消</span>`;
@@ -3786,7 +3787,7 @@ function renderAuthBox(){
   const sel=`<select class="in" id="vf-app"><option value="">選擇已核准的申請…</option>${apps.map(a=>`<option value="${a.id}"${a.id===AUTHF.app?" selected":""}>${appNo(a)}｜${esc(a.req)}｜${esc(a.cat||"")}${a.desc?"・"+esc(a.desc):""}｜${fmt(num(a.amt))}（${esc(a.approver||"")} 核准）</option>`).join("")}</select>`;
   const a=apps.find(x=>x.id===AUTHF.app);
   if(!a){box.innerHTML=`<div class="ar"><b>核准的申請</b>${sel}<span class="mut">選擇後會帶入請款人、類別、項目與金額</span></div>`;return}
-  const [hn,hr]=asplit(a.hk),U=authUse(m),P=authPlan(hn,hr,amt,m,a.picks||[],U);
+  const [hn,hr]=asplit(a.hk),U=authUse(m),P=authPlan(hn,hr,amt,m,a.picks||[],U,a.req);
   const over=amt>num(a.amt);
   box.innerHTML=`<div class="ar"><b>核准的申請</b>${sel}${over?`<span class="ng">✗ 金額超過核准的 ${fmt(num(a.amt))}，超過的部分請另外申請</span>`:planStatus(P,amt,"，請款後扣預算")}</div>
     <div class="ar mut">使用預算：${whoR(hn,hr)}　核准金額 ${fmt(num(a.amt))}（可以少於核准金額）</div>${planHTML(P,amt,m,U,"")}
@@ -4027,7 +4028,7 @@ $("v-form").addEventListener("click",e=>{
     if(!a||appStatus(a)!=="已核准"){toast("請先選擇已核准的請款申請");renderAuthBox();return}
     if(amt>num(a.amt)){toast(`金額超過核准的 ${fmt(num(a.amt))}`);return}
     rec.req=a.req;const [hn,hr]=asplit(a.hk);
-    const P=authPlan(hn,hr,amt,rec.date.slice(0,7),a.picks||[],authUse(rec.date.slice(0,7)));
+    const P=authPlan(hn,hr,amt,rec.date.slice(0,7),a.picks||[],authUse(rec.date.slice(0,7)),a.req);
     if(P.short){toast("授權額度不足："+P.err);renderAuthBox();return}
     rec.appId=a.id;rec.auth=P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take}));
     rec.cat=a.cat||rec.cat;if(a.branch)rec.branch=a.branch;if(a.pj)rec.pj=a.pj}
