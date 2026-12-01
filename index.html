@@ -1180,6 +1180,11 @@ body{background:var(--bg);color:var(--ink)}
       <div class="tbl-wrap"><table class="hist" id="au-borrow" style="width:auto;min-width:0"></table></div>
       <div id="va-un"></div>
     </div>
+    <div class="card">
+      <div class="card-h"><h2>類別每月上限 <span class="sub" id="cc-sub"></span></h2><span class="spacer"></span><button class="btn" type="button" id="cc-csv">匯出 CSV</button></div>
+      <div class="tbl-wrap"><table class="hist" id="cc-table"></table></div>
+      <p class="note">每館各自計算，只算零用金庫已請款的金額（已核准待請款列出參考）。超過上限只會提醒，不會擋下申請或請款。上限改過後從這個月起沿用到之後的月份，直到下次再改；留白＝不設上限。活動支出依「活動專案」該館的預算計算（整個活動期間，不分月份）。</p>
+    </div>
     <div class="card" id="v-auth-card">
       <div class="card-h"><h2>預算設定 <span class="sub">職位、每月預算、單筆上限</span></h2>
         <span class="spacer"></span>
@@ -1452,7 +1457,7 @@ body{background:var(--bg);color:var(--ink)}
       <div>
         <div class="card">
           <div class="card-h"><h2>類別與提撥</h2></div>
-          <label class="f"><span>零用金請款類別（一行一個）</span><textarea class="in" id="cfg-vcats" rows="6"></textarea></label>
+          <p class="note" style="margin:0 0 4px">零用金請款類別：2026-12 起改為固定分類（日常消耗品細項、固定費用等），各類別每月上限在「授權預算／請款申請」頁設定。</p><label class="f" hidden><span>零用金請款類別（舊設定，已停用）</span><textarea class="in" id="cfg-vcats" rows="6"></textarea></label>
           <label class="f" style="margin-top:8px"><span>MTT 比賽名稱（一行一個）</span><textarea class="in" id="cfg-names" rows="7"></textarea></label>
           <label class="f" style="margin-top:8px"><span>大祕寶每場提撥</span><input class="in n" id="cfg-jp" inputmode="numeric"></label>
           <label class="f" style="margin-top:8px"><span>入會費（每位新會員）</span><input class="in n" id="cfg-joinfee" inputmode="numeric"></label>
@@ -3565,6 +3570,49 @@ let vault=store.get("vault")||[];
 let vKind="out";
 const VK={out:"請款",in:"補充",count:"盤點"};
 const saveVault=()=>store.set("vault",vault);
+/* ================= 請款類別與每月上限（2026-12-01 新增） =================
+   類別存在 e.cat / a.cat：有小項的存成「大項｜小項」（例如 日常消耗品｜小水），舊紀錄的類別名稱照舊（VAULT_MAP 照舊入帳）
+   cfg.catCap   {"YYYY-MM":{"館別":{"類別":上限}}}：某月某館改過就存該館完整對照，之後月份沿用；沒設定過用 DEF_CCAP；""＝不設上限
+   請款申請 a.branch、零用金庫 e.branch＝請款所屬館別（舊資料沒有＝cfg.homeBranch）；a.pj、e.pj＝活動支出對應的活動專案 id
+   超過上限只提醒，不擋申請與請款 */
+const VCAT_TREE=[["日常消耗品",["小水","高額水","牛奶","文具","藥品","衛生紙／垃圾袋／清潔用品","地墊／芳香劑"]],["器材費用"],["行銷支出"],["非常態人事支出"],["場館設備維修"],["活動支出"],["獎盃支出"],["固定費用",["租金","管理費","二代健保","稅金","車位租金","電信費","水電費"]],["其他雜支"]];
+const VCATS2=VCAT_TREE.flatMap(([g,L])=>L?L.map(x=>g+"｜"+x):[g]);
+const DEF_CCAP={"日常消耗品｜小水":5000,"日常消耗品｜高額水":3000,"日常消耗品｜牛奶":2000,"日常消耗品｜文具":2000,"日常消耗品｜藥品":2000,"日常消耗品｜衛生紙／垃圾袋／清潔用品":3000,"器材費用":10000};
+const PJ_CAT="活動支出";
+function catOpts(sel){
+  const o=c=>`<option value="${esc(c)}"${c===sel?" selected":""}>${esc(c.includes("｜")?c.split("｜")[1]:c)}</option>`;
+  return (sel&&!VCATS2.includes(sel)?`<option value="${esc(sel)}" selected>${esc(sel)}</option>`:"")+VCAT_TREE.map(([g,L])=>L?`<optgroup label="${esc(g)}">${L.map(x=>o(g+"｜"+x)).join("")}</optgroup>`:o(g)).join("")}
+const brOf=e=>cfg.branches.includes(e&&e.branch)?e.branch:cfg.homeBranch;
+function catCapM(m){const B=cfg.catCap||{};const ks=Object.keys(B).filter(k=>k<=m).sort();return ks.length?B[ks[ks.length-1]]:{}}
+function catCapRaw(b,c,m){const x=catCapM(m)[b];return x&&(c in x)?x[c]:DEF_CCAP[c]}
+function catCap(b,c,m){const v=catCapRaw(b,c,m);return v===""||v==null?Infinity:num(v)}
+function catUse(m,b,skipApp){const paid={},pend={};
+  vault.forEach(e=>{if(e.kind!=="out"||e.auto||!(e.date||"").startsWith(m)||brOf(e)!==b)return;paid[e.cat]=(paid[e.cat]||0)+num(e.amt)});
+  AREQ.forEach(a=>{if(a.id===skipApp||appStatus(a)!=="已核准"||!(a.date||"").startsWith(m)||brOf(a)!==b)return;pend[a.cat]=(pend[a.cat]||0)+num(a.amt)});
+  return {paid,pend}}
+function pjBud(p,b){const x=(p.budget||{})[shortBr(b)]||{};return PJ_CATS.reduce((s,c)=>s+num(x[c]),0)}
+function pjUse(id,b,skipApp){let paid=0,pend=0;
+  vault.forEach(e=>{if(e.kind==="out"&&!e.auto&&e.pj===id&&brOf(e)===b)paid+=num(e.amt)});
+  AREQ.forEach(a=>{if(a.id!==skipApp&&a.pj===id&&appStatus(a)==="已核准"&&brOf(a)===b)pend+=num(a.amt)});return {paid,pend}}
+function pjChoices(b,sel){const sb=shortBr(b);return PJ.filter(p=>p.id===sel||(pjStatus(p)!=="done"&&(p.venue==="共同"||p.venue===sb))).sort((x,y)=>(x.start||"").localeCompare(y.start||""))}
+function pjSelHTML(id,b,sel){const L=pjChoices(b,sel);
+  return L.length?`<select class="in" id="${id}"><option value="">選擇活動專案…</option>${L.map(p=>`<option value="${p.id}"${p.id===sel?" selected":""}>${esc(p.name||"未命名活動")}（${esc(p.venue||"")}${p.start?" "+p.start.slice(5).replace("-","/"):""}${p.end?"–"+p.end.slice(5).replace("-","/"):""}）</option>`).join("")}</select>`:`<span class="ng">${esc(shortBr(b))}目前沒有進行中或即將開始的活動專案，請先到「活動專案」頁建立。</span>`}
+/* 超出多少（只提醒）：一般類別＝本月該館已請款＋這筆−上限；活動支出＝該活動該館已請款＋這筆−活動預算 */
+function capOver(o,amt,skipApp){const b=brOf(o),m=(o.date||"").slice(0,7);
+  if(o.cat===PJ_CAT){const p=PJ.find(x=>x.id===o.pj);if(!p)return 0;const bd=pjBud(p,b);if(!bd)return 0;return Math.max(0,pjUse(p.id,b,skipApp).paid+amt-bd)}
+  const cap=catCap(b,o.cat,m);if(cap===Infinity)return 0;return Math.max(0,(catUse(m,b,skipApp).paid[o.cat]||0)+amt-cap)}
+/* 申請表單、零用金庫請款顯示的類別額度提醒列 */
+function capHTML(o,amt,skipApp,pjAttr){const b=brOf(o),m=(o.date||"").slice(0,7),sb=esc(shortBr(b));
+  if(o.cat===PJ_CAT){
+    const sel=pjAttr?pjSelHTML(pjAttr,b,o.pj):"";const p=PJ.find(x=>x.id===o.pj);
+    if(!p)return `<div class="ar"><b>活動專案</b>${sel||`<span class="ng">沒有對應的活動專案</span>`}${pjAttr?`<span class="mut">活動支出依活動專案在${sb}的預算計算</span>`:""}</div>`;
+    const bd=pjBud(p,b),U=pjUse(p.id,b,skipApp),reg=(()=>{const Z=pjSum(p);return Z.S[shortBr(b)]?PJ_CATS.reduce((s,c)=>s+Z.S[shortBr(b)][c],0):0})();
+    const after=U.paid+amt;
+    return `<div class="ar"><b>活動專案</b>${sel||`<b>${esc(p.name||"")}</b>`}<span class="mut">${sb}活動預算 ${bd?fmt(bd):"未設定"}｜零用金已請款 ${fmt(U.paid)}${U.pend?`｜已核准待請款 ${fmt(U.pend)}`:""}${reg?`｜活動專案明細已登記 ${fmt(reg)}（參考）`:""}</span>
+      ${!amt||!bd?"":after>bd?`<span class="ng">⚠ 這筆後超出活動預算 ${fmt(after-bd)}（只提醒）</span>`:after+U.pend>bd?`<span class="ng">⚠ 加上已核准待請款會超出 ${fmt(after+U.pend-bd)}（只提醒）</span>`:`<span class="ok">✓ 在活動預算內，剩餘 ${fmt(bd-after)}</span>`}</div>`}
+  const cap=catCap(b,o.cat,m),U=catUse(m,b,skipApp),paid=U.paid[o.cat]||0,pend=U.pend[o.cat]||0,after=paid+amt;
+  return `<div class="ar"><b>類別上限</b><span class="mut">${sb}・${esc(o.cat||"")}・${m.slice(5)} 月上限 ${fmtB(cap)}｜已請款 ${fmt(paid)}${pend?`｜已核准待請款 ${fmt(pend)}`:""}｜剩餘 ${fmtB(cap-paid)}</span>
+    ${!amt||cap===Infinity?"":after>cap?`<span class="ng">⚠ 這筆後超出上限 ${fmt(after-cap)}（只提醒，仍可${pjAttr?"送出":"請款"}）</span>`:after+pend>cap?`<span class="ng">⚠ 加上已核准待請款會超出 ${fmt(after+pend-cap)}（只提醒）</span>`:`<span class="ok">✓ 在上限內，這筆後剩餘 ${fmt(cap-after)}</span>`}</div>`}
 
 /* ================= 授權預算（零用金請款額度，2026-11-30 新增；同日改為「人＋職位」各一筆預算） =================
    cfg.ranks      職位順序（上級→下級），預設 DEF_RANKS
@@ -3643,14 +3691,15 @@ const planStatus=(P,amt,okTxt)=>!amt?`<span class="mut">輸入金額後計算</s
 const planTxt=(lines,req)=>{const L=lines.filter((a,i)=>i===0||num(a.amt));return L.map((a,i)=>`${i?"＋":""}${esc(a.who===req?"自己":a.who)}・${esc(a.rank||"未設定")}${L.length>1?" "+fmt(num(a.amt)):""}`).join("")};
 
 /* ---------- 申請表單（授權預算頁） ---------- */
-let APF={hk:"",picks:[]};
+let APF={hk:"",picks:[],pj:""};
 function renderApForm(){
   const f=$("ap-form");const keep={};f.querySelectorAll("[id]").forEach(x=>keep[x.id]=x.value);
   f.innerHTML=`
     <label class="f"><span>申請日期</span><input class="in" type="date" id="ap-date" value="${todayISO()}"></label>
     <label class="f"><span>請款人</span>${personSel("ap-req","","選擇人員","id",{vault:1,noManage:1})}</label>
-    <label class="f"><span>類別</span><select class="in" id="ap-cat">${cfg.vaultCats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>
-    <label class="f grow"><span>項目說明</span><input class="in" id="ap-desc" placeholder="例如：牛奶、咖啡豆、活動獎品"></label>
+    <label class="f"><span>館別</span><select class="in" id="ap-br">${branchOpts(cfg.homeBranch)}</select></label>
+    <label class="f"><span>類別</span><select class="in" id="ap-cat">${catOpts(VCATS2[0])}</select></label>
+    <label class="f grow"><span>項目說明</span><input class="in" id="ap-desc" placeholder="例如：牛奶 2 箱、影印紙、活動獎品"></label>
     <label class="f"><span>金額</span><input class="in n" id="ap-amt" inputmode="numeric"></label>
     <button class="btn primary" type="button" id="ap-add">送出申請</button>
     <div class="v-auth" id="ap-box"></div>`;
@@ -3660,7 +3709,7 @@ function renderApForm(){
 function renderApBox(){
   const box=$("ap-box");if(!box)return;
   const m=($("ap-date").value||todayISO()).slice(0,7),req=$("ap-req").value,amt=num($("ap-amt").value);
-  if(!req||req==="__new"){box.innerHTML=`<span class="mut">選擇請款人後，選他要使用哪一筆預算。</span>`;return}
+  if(!req||req==="__new"){box.innerHTML=`<span class="mut">選擇請款人後，選他要使用哪一筆預算。</span>${capHTML({date:$("ap-date").value||todayISO(),branch:$("ap-br").value,cat:$("ap-cat").value,pj:APF.pj},amt,"","ap-pj")}`;return}
   const U=authUse(m),H=authHolders(req),all=[...H.own,...H.sup];
   if(!all.some(([n,r])=>akey(n,r)===APF.hk))APF={hk:akey(...H.own[0]),picks:[]};
   const opt=([n,r])=>`<option value="${esc(akey(n,r))}"${akey(n,r)===APF.hk?" selected":""}>${whoR(n,r)}　餘額 ${fmtB(authRem(n,r,m,U))}　單筆 ${fmtB(authOne(n,r,m))}</option>`;
@@ -3669,22 +3718,29 @@ function renderApBox(){
   const pend=AREQ.filter(a=>a.hk===APF.hk&&appStatus(a)==="已核准").reduce((x,a)=>x+num(a.amt),0);
   box.innerHTML=`<div class="ar"><b>使用哪筆預算</b><select class="in" id="ap-h"><optgroup label="${esc(req)} 自己的預算">${H.own.map(opt).join("")}</optgroup>${H.sup.length?`<optgroup label="上級授權">${H.sup.map(opt).join("")}</optgroup>`:""}</select>${planStatus(P,amt)}</div>
     ${planHTML(P,amt,m,U,"data-app")}
-    <div class="ar mut">審核人：${esc(ap.label)}　${ap.people.map(esc).join("、")}${pend?`　｜　這筆預算還有已核准、未請款 ${fmt(pend)}（請款後才扣）`:""}</div>`;
+    <div class="ar mut">審核人：${esc(ap.label)}　${ap.people.map(esc).join("、")}${pend?`　｜　這筆預算還有已核准、未請款 ${fmt(pend)}（請款後才扣）`:""}</div>
+    ${capHTML({date:$("ap-date").value||todayISO(),branch:$("ap-br").value,cat:$("ap-cat").value,pj:APF.pj},amt,"","ap-pj")}`;
 }
 $("ap-form").addEventListener("change",e=>{const t=e.target;
   if(t.id==="ap-req"&&t.value==="__new"){const nm=askNewPerson();renderApForm();if(nm)$("ap-req").value=nm;renderApBox();return}
-  if(t.id==="ap-h"){APF={hk:t.value,picks:[]}}else if(t.dataset.app!=null){const i=+t.dataset.app;APF.picks=APF.picks.slice(0,i);APF.picks[i]=t.value}else if(t.id==="ap-req")APF={hk:"",picks:[]};
+  if(t.id==="ap-h"){APF={hk:t.value,picks:[],pj:APF.pj}}else if(t.dataset.app!=null){const i=+t.dataset.app;APF.picks=APF.picks.slice(0,i);APF.picks[i]=t.value}else if(t.id==="ap-req"){APF={hk:"",picks:[],pj:APF.pj};const p=pByName(t.value);if(p&&cfg.branches.includes(p.branch))$("ap-br").value=p.branch}
+  else if(t.id==="ap-pj")APF.pj=t.value;else if(t.id==="ap-br"&&APF.pj){const p=PJ.find(x=>x.id===APF.pj);if(p&&p.venue!=="共同"&&p.venue!==shortBr(t.value))APF.pj=""}
   renderApBox()});
 $("ap-form").addEventListener("input",e=>{if(e.target.id==="ap-amt")renderApBox()});
+$("ap-form").addEventListener("focusout",e=>{if(e.target.id==="ap-amt"&&/\d/.test(e.target.value))e.target.value=fmt(num(e.target.value))});
 $("ap-form").addEventListener("click",e=>{if(e.target.id!=="ap-add")return;
   const date=$("ap-date").value||todayISO(),m=date.slice(0,7),req=$("ap-req").value,amt=num($("ap-amt").value);
   if(!req||req==="__new"){toast("請選擇請款人");return}if(!(amt>0)){toast("請輸入金額");return}
   if(m<authStart()){toast(`授權預算自 ${authStart().replace("-"," 年 ")} 月起適用`);return}
   const [hn,hr]=asplit(APF.hk);const P=authPlan(hn,hr,amt,m,APF.picks,authUse(m));
   if(P.short){toast("額度不足，無法送出："+P.err);return}
-  const now=Date.now();
-  AREQ.push({id:uid(),date,req,hk:APF.hk,picks:P.lines.filter(L=>L.up).map(L=>L.pick),plan:P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take})),amt,cat:$("ap-cat").value,desc:$("ap-desc").value.trim(),status:"待審核",createdAt:now,updatedAt:now});
-  saveAREQ();$("ap-desc").value="";$("ap-amt").value="";APF.picks=[];renderApBox();renderAuthPage();toast("已送出申請，等待審核")});
+  const cat=$("ap-cat").value,branch=$("ap-br").value||cfg.homeBranch;
+  if(cat===PJ_CAT&&!PJ.some(x=>x.id===APF.pj)){toast("活動支出請選擇活動專案");return}
+  const now=Date.now(),rec={id:uid(),date,req,hk:APF.hk,picks:P.lines.filter(L=>L.up).map(L=>L.pick),plan:P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take})),amt,cat,branch,desc:$("ap-desc").value.trim(),status:"待審核",createdAt:now,updatedAt:now};
+  if(cat===PJ_CAT)rec.pj=APF.pj;
+  const ov=capOver(rec,amt,"");if(ov)rec.capOver=ov;   // 送出當下超出類別上限的金額（只記錄、提醒）
+  AREQ.push(rec);
+  saveAREQ();$("ap-desc").value="";$("ap-amt").value="";APF.picks=[];renderApBox();renderAuthPage();toast(ov?`已送出申請（超出${cat===PJ_CAT?"活動預算":"類別上限"} ${fmt(ov)}，已提醒審核人）`:"已送出申請，等待審核")});
 
 /* ---------- 申請清單與審核 ---------- */
 const AST_CLS={"待審核":"t-cnt","已核准":"t-in","已請款":"t-in","已駁回":"t-out","已取消":""};
@@ -3704,7 +3760,7 @@ function renderApTable(m){
     else act=`${esc(a.approver||"")} 核准 <span class="mut" style="font-size:12px">${a.decidedAt?new Date(a.decidedAt).toLocaleDateString("zh-TW"):""}</span>${paid?`<div style="font-size:12px">零用金庫 ${paid.date.slice(5).replace("-","/")} 請款 ${fmt(num(paid.amt))}</div>`:""}`;
     const can=s==="待審核"||s==="已核准";
     return `<tr><td style="font-family:var(--f-body)">${appNo(a)}</td><td>${(a.date||"").slice(5).replace("-","/")}</td><td style="font-family:var(--f-body)">${esc(a.req)}</td><td style="font-family:var(--f-body)">${whoR(hn,hr)}</td>
-      <td style="text-align:left;font-family:var(--f-body)">${esc(a.cat||"")}${a.desc?`・${esc(a.desc)}`:""}</td><td>${fmt(num(a.amt))}</td><td style="text-align:left;font-family:var(--f-body);font-size:12.5px">${planTxt(a.plan||[],a.req)}</td>
+      <td style="text-align:left;font-family:var(--f-body)">${a.branch&&a.branch!==cfg.homeBranch?`<span class="tag">${esc(shortBr(a.branch))}</span> `:""}${esc(a.cat||"")}${a.desc?`・${esc(a.desc)}`:""}${a.pj?`<div style="font-size:12px;color:var(--muted)">活動：${esc((PJ.find(x=>x.id===a.pj)||{}).name||"（已刪除的活動）")}</div>`:""}${(()=>{const ov=(s==="待審核"||s==="已核准")?capOver(a,num(a.amt),a.id):0;return ov?`<div class="bad" style="font-size:12px;font-weight:700">⚠ 超出${a.cat===PJ_CAT?"活動預算":"類別上限"} ${fmt(ov)}</div>`:""})()}</td><td>${fmt(num(a.amt))}</td><td style="text-align:left;font-family:var(--f-body);font-size:12.5px">${planTxt(a.plan||[],a.req)}</td>
       <td><span class="tag ${AST_CLS[s]||""}">${s}</span></td><td style="text-align:left;font-family:var(--f-body);white-space:nowrap">${act}</td>
       <td>${can?`<button class="btn sm" type="button" data-apcancel="${a.id}">取消</button>`:""}</td></tr>`}).join("")||`<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:20px">這個月沒有申請</td></tr>`}</tbody>`;
 }
@@ -3733,7 +3789,8 @@ function renderAuthBox(){
   const [hn,hr]=asplit(a.hk),U=authUse(m),P=authPlan(hn,hr,amt,m,a.picks||[],U);
   const over=amt>num(a.amt);
   box.innerHTML=`<div class="ar"><b>核准的申請</b>${sel}${over?`<span class="ng">✗ 金額超過核准的 ${fmt(num(a.amt))}，超過的部分請另外申請</span>`:planStatus(P,amt,"，請款後扣預算")}</div>
-    <div class="ar mut">使用預算：${whoR(hn,hr)}　核准金額 ${fmt(num(a.amt))}（可以少於核准金額）</div>${planHTML(P,amt,m,U,"")}`;
+    <div class="ar mut">使用預算：${whoR(hn,hr)}　核准金額 ${fmt(num(a.amt))}（可以少於核准金額）</div>${planHTML(P,amt,m,U,"")}
+    ${capHTML({date,branch:a.branch,cat:a.cat,pj:a.pj},amt,a.id,"")}`;
 }
 /* 職位多選（員工名冊、授權預算表共用） */
 function rankPick(p,attr){const cur=pRanks(p);
@@ -3762,11 +3819,11 @@ function vaultCalc(){
 function renderVaultForm(){
   document.querySelectorAll("#v-kind button").forEach(b=>b.className=b.dataset.v===vKind?("on "+(vKind==="out"?"o":vKind==="in"?"e":"l")):"");
   const isCount=vKind==="count";
-  const cats=vKind==="in"?["零用金補充","營收轉入","其他"]:cfg.vaultCats;
+  const cats=vKind==="in"?["零用金補充","營收轉入","其他"]:VCATS2;
   $("v-form").innerHTML=`
     <label class="f"><span>日期</span><input class="in" type="date" id="vf-date" value="${todayISO()}"></label>
     <label class="f"><span>時間</span><input class="in" type="time" id="vf-time" value="${nowTime()}"></label>
-    ${isCount?"":`<label class="f"><span>類別</span><select class="in" id="vf-cat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`}
+    ${isCount?"":`<label class="f"><span>類別</span><select class="in" id="vf-cat">${vKind==="out"?catOpts(VCATS2[0]):cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`}
     <label class="f grow"><span>${isCount?"備註":"項目說明"}</span><input class="in" id="vf-desc" placeholder="${isCount?"例如：交班盤點":vKind==="in"?"例如：零用金補 120000":"例如：牛奶、9 月車位租金"}"></label>
     <label class="f"><span>${isCount?"實點金庫現金":"金額"}</span><input class="in n" id="vf-amt" inputmode="numeric"></label>
     ${isCount?"":`<label class="f"><span>${vKind==="in"?"存入人":"請款人"}</span>${personSel("vf-req","","選擇人員","id",{vault:1})}</label>`}
@@ -3792,7 +3849,7 @@ function renderVault(){
     <div class="kpi ${lastCount&&lastCount.diff?"bad":lastCount?"good":""}" style="grid-column:span 2"><div class="k">最近盤點${lastCount?` ${lastCount.date.slice(5).replace("-","/")} ${lastCount.time}`:""}</div><div class="v">${lastCount?(lastCount.diff==null?"起始 "+fmt(lastCount.amt):lastCount.reset?"已重置 "+fmt(lastCount.amt):(lastCount.diff?"誤差 "+fmt(lastCount.diff):"相符 ✓")):"尚未盤點"}</div></div>`;
   $("v-table").innerHTML=`<thead><tr><th>日期</th><th>時間</th><th>類型</th><th>類別</th><th style="text-align:left">項目說明</th><th>請款人</th><th>授權額度</th><th>經手人</th><th>金額</th><th>金庫餘額</th><th>誤差</th><th></th></tr></thead>
     <tbody>${shown.map(e=>`<tr><td>${e.date.slice(5).replace("-","/")} ${wdOf(e.date)}</td><td>${esc(e.time)}</td>
-      <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${esc(e.cat||"")}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${esc(e.desc||"")}</td>
+      <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${esc(e.cat||"")}${e.branch&&e.branch!==cfg.homeBranch?` <span class="tag">${esc(shortBr(e.branch))}</span>`:""}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${esc(e.desc||"")}</td>
       <td style="font-family:var(--f-body)">${esc(e.req||"")}</td><td style="font-family:var(--f-body);font-size:12.5px;white-space:normal">${authTxt(e)}</td><td style="font-family:var(--f-body)">${esc(e.hand||"")}</td>
       <td class="${e.kind==="out"?"bad":e.kind==="in"?"ok":""}">${e.kind==="out"?"−":e.kind==="in"?"＋":""}${fmt(num(e.amt))}</td>
       <td><b>${fmt(e.after)}</b></td><td class="${e.diff?"bad":""}">${e.diff==null?"":e.diff?fmt(e.diff):"0"}${e.reset&&e.adj?`<div style="font-size:11.5px;color:var(--muted);font-weight:400">重置調整 ${fmt(e.adj)}</div>`:""}</td>
@@ -3827,8 +3884,37 @@ function renderAuthPage(){
   const m=authM();
   $("au-sub").textContent=m<authStart()?`授權預算自 ${authStart().replace("-"," 年 ")} 月起適用`:"申請、審核、預算統計都以這個月份為準";
   $("va-sub").textContent=`${m.replace("-"," 年 ")} 月`;
-  renderApTable(m);renderAuthStat(m);renderAuthSet(m);
+  renderApTable(m);renderAuthStat(m);renderAuthSet(m);renderCatCap(m);
 }
+function catCapRows(m){return cfg.branches.map(b=>{const U=catUse(m,b,"");return {b,rows:VCATS2.filter(c=>c!==PJ_CAT).map(c=>{const cap=catCap(b,c,m),paid=U.paid[c]||0,pend=U.pend[c]||0;return {c,cap,raw:catCapRaw(b,c,m),paid,pend,rem:cap-paid}}),other:Object.keys(U.paid).filter(c=>!VCATS2.includes(c)).map(c=>({c,paid:U.paid[c]})),pj:U.paid[PJ_CAT]||0,pjPend:U.pend[PJ_CAT]||0}})}
+function renderCatCap(m){
+  const T=$("cc-table");if(!T)return;$("cc-sub").textContent=`${m.replace("-"," 年 ")} 月・每館分開計算`;
+  const D=catCapRows(m),c=v=>v?fmt(v):"";
+  const bar=r=>r.cap===Infinity||!r.cap?"":(()=>{const v=r.paid/r.cap*100;return `<span class="ubar"><i class="${v>100?"over":""}" style="width:${Math.min(100,v)}%"></i></span>${v.toFixed(0)}%`})();
+  const rowsOf=c0=>D.map(d=>d.rows.find(r=>r.c===c0));
+  let body="";
+  VCAT_TREE.forEach(([g,L])=>{
+    if(L)body+=`<tr><td colspan="${1+D.length*4}" style="text-align:left;font-family:var(--f-body);background:var(--bg2,#f3f5f8)"><b>${esc(g)}</b></td></tr>`;
+    (L?L.map(x=>g+"｜"+x):[g]).forEach(c0=>{
+      if(c0===PJ_CAT){body+=`<tr><td style="text-align:left;font-family:var(--f-body)">${esc(c0)}</td>${D.map(d=>`<td colspan="2"><span class="mut">依活動專案預算</span></td><td>${c(d.pj)}</td><td class="mut">${c(d.pjPend)}</td>`).join("")}</tr>`;return}
+      body+=`<tr><td style="text-align:left;font-family:var(--f-body)${L?";padding-left:18px":""}">${esc(L?c0.split("｜")[1]:c0)}</td>${rowsOf(c0).map((r,i)=>`<td><input class="in n" data-ccap="${esc(D[i].b)}|${esc(c0)}" value="${r.raw===""||r.raw==null?"":fmt(num(r.raw))}" placeholder="不限" inputmode="numeric" style="width:90px"></td>
+        <td>${c(r.paid)}</td><td class="${r.rem<0?"bad":""}">${r.cap===Infinity?`<span class="mut">不限</span>`:`<b>${fmt(r.rem)}</b> <span style="font-size:11.5px">${bar(r)}</span>`}</td><td class="mut">${c(r.pend)}</td>`).join("")}</tr>`})});
+  const oth=[...new Set(D.flatMap(d=>d.other.map(o=>o.c)))];
+  if(oth.length)body+=`<tr><td colspan="${1+D.length*4}" style="text-align:left;font-family:var(--f-body);background:var(--bg2,#f3f5f8)"><b>舊類別</b> <span class="mut" style="font-size:12px">2026-12 以前的類別名稱，不設上限</span></td></tr>`+oth.map(o=>`<tr><td style="text-align:left;font-family:var(--f-body)">${esc(o)}</td>${D.map(d=>`<td></td><td>${c((d.other.find(x=>x.c===o)||{}).paid)}</td><td></td><td></td>`).join("")}</tr>`).join("");
+  const tot=d=>d.rows.reduce((s,r)=>s+r.paid,0)+d.pj+d.other.reduce((s,o)=>s+o.paid,0);
+  T.innerHTML=`<thead><tr><th rowspan="2" style="text-align:left">類別</th>${D.map(d=>`<th colspan="4">${esc(shortBr(d.b))}</th>`).join("")}</tr><tr>${D.map(()=>`<th>每月上限</th><th>已請款</th><th>剩餘</th><th title="已核准、還沒到零用金庫請款">待請款</th>`).join("")}</tr></thead><tbody>${body}
+    <tr class="sum-row"><td style="text-align:left"><b>合計</b></td>${D.map(d=>`<td></td><td><b>${fmt(tot(d))}</b></td><td></td><td></td>`).join("")}</tr></tbody>`;
+}
+$("cc-table").addEventListener("change",e=>{const t=e.target;if(t.dataset.ccap==null)return;
+  const m=authM(),k=t.dataset.ccap,i=k.indexOf("|"),b=k.slice(0,i),c0=k.slice(i+1),v=t.value.trim();
+  const full={};VCATS2.filter(x=>x!==PJ_CAT).forEach(x=>{const r=catCapRaw(b,x,m);full[x]=r==null?"":r});
+  full[c0]=v===""?"":num(v);cfg.catCap=cfg.catCap||{};cfg.catCap[m]=Object.assign({},catCapM(m),{[b]:full});saveCfg();renderCatCap(m);renderApBox();
+  toast(`已更新${shortBr(b)}「${c0}」${m.slice(5)} 月起的每月上限：${v===""?"不限":fmt(num(v))}`)});
+$("cc-csv").addEventListener("click",()=>{const m=authM(),D=catCapRows(m);
+  const q=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+  const H=["月份","館別","類別","每月上限","已請款","剩餘","已核准待請款","超出"];const R=[];
+  D.forEach(d=>{d.rows.forEach(r=>R.push([m,d.b,r.c,r.cap===Infinity?"不限":r.cap,r.paid,r.cap===Infinity?"":r.rem,r.pend,r.cap!==Infinity&&r.rem<0?-r.rem:""]));R.push([m,d.b,PJ_CAT,"依活動專案",d.pj,"",d.pjPend,""]);d.other.forEach(o=>R.push([m,d.b,o.c,"",o.paid,"","",""]))});
+  download(`類別每月上限_${m}.csv`,"\ufeff"+[H,...R].map(r=>r.map(q).join(",")).join("\r\n"),"text/csv")});
 function renderAuthStat(m){
   const L=authRows(m,false),multi=n=>pRanks(pByName(n)).length>1;
   const pct=r=>r.b===Infinity||!r.b?(r.used&&!r.b?`<span class="ubar"><i class="over" style="width:100%"></i></span>超標`:""):(()=>{const v=r.used/r.b*100;return `<span class="ubar"><i class="${v>100?"over":""}" style="width:${Math.min(100,v)}%"></i></span>${v.toFixed(0)}%`})();
@@ -3943,7 +4029,8 @@ $("v-form").addEventListener("click",e=>{
     rec.req=a.req;const [hn,hr]=asplit(a.hk);
     const P=authPlan(hn,hr,amt,rec.date.slice(0,7),a.picks||[],authUse(rec.date.slice(0,7)));
     if(P.short){toast("授權額度不足："+P.err);renderAuthBox();return}
-    rec.appId=a.id;rec.auth=P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take}))}
+    rec.appId=a.id;rec.auth=P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take}));
+    rec.cat=a.cat||rec.cat;if(a.branch)rec.branch=a.branch;if(a.pj)rec.pj=a.pj}
   AUTHF={app:""};
   vault.push(rec);saveVault();$("v-month").value=rec.date.slice(0,7);renderVaultForm();renderVault();
   const {bal}=vaultCalc();toast(`已記錄，金庫餘額 ${fmt(bal)}`);
@@ -4023,7 +4110,12 @@ const isHist=date=>!!cfg.histMonths[date.slice(0,7)]&&!!(HIST.months||{})[date.s
 const isLocked=p=>!!(CLOSE[p]&&CLOSE[p].locked);
 
 /* ---------- 資料彙整 ---------- */
-const VAULT_MAP={"獎盃支出":["直接營運成本","獎盃（獎池支付）"],"日常消耗品支出":["其他營運費用","耗材"],"清潔耗材支出":["其他營運費用","耗材"],"電信費":["固定營業費用","電信"],"水電費":["固定營業費用","水電"],"勞健保":["固定營業費用","勞健保"],"系統費用":["固定營業費用","系統費"],"器材費用":["其他營運費用","設備"],"員工聚餐":["其他營運費用","員工福利"],"行銷支出":["其他營運費用","行銷"],"美編文宣支出":["其他營運費用","行銷"],"非常態人事支出":["直接營運成本","非常態人事"],"福利社":["其他營運費用","員工福利"],"場館設備維修":["其他營運費用","維修"],"活動支出":["其他營運費用","活動"],"其他":["其他營運費用","其他"]};
+const VAULT_MAP={"獎盃支出":["直接營運成本","獎盃（獎池支付）"],"日常消耗品支出":["其他營運費用","耗材"],"清潔耗材支出":["其他營運費用","耗材"],"電信費":["固定營業費用","電信"],"水電費":["固定營業費用","水電"],"勞健保":["固定營業費用","勞健保"],"系統費用":["固定營業費用","系統費"],"器材費用":["其他營運費用","設備"],"員工聚餐":["其他營運費用","員工福利"],"行銷支出":["其他營運費用","行銷"],"美編文宣支出":["其他營運費用","行銷"],"非常態人事支出":["直接營運成本","非常態人事"],"福利社":["其他營運費用","員工福利"],"場館設備維修":["其他營運費用","維修"],"活動支出":["其他營運費用","活動"],"其他":["其他營運費用","其他"],
+  // 2026-12 起的固定分類（VCAT_TREE）
+  "日常消耗品｜小水":["其他營運費用","耗材"],"日常消耗品｜高額水":["其他營運費用","耗材"],"日常消耗品｜牛奶":["其他營運費用","耗材"],"日常消耗品｜文具":["其他營運費用","耗材"],"日常消耗品｜藥品":["其他營運費用","耗材"],"日常消耗品｜衛生紙／垃圾袋／清潔用品":["其他營運費用","耗材"],"日常消耗品｜地墊／芳香劑":["其他營運費用","耗材"],
+  "固定費用｜電信費":["固定營業費用","電信"],"固定費用｜租金":["固定營業費用","租金"],"固定費用｜管理費":["固定營業費用","管理費"],"固定費用｜二代健保":["固定營業費用","勞健保"],"固定費用｜稅金":["固定營業費用","稅捐"],"固定費用｜車位租金":["固定營業費用","租金"],
+  "固定費用｜租金／管理費／二代健保／稅金／車位租金":["固定營業費用","租金"],   // 2026-12-01 早期版本的合併類別，保留給已存的紀錄
+ "固定費用｜水電費":["固定營業費用","水電"],"其他雜支":["其他營運費用","其他"]};
 let CACHE=null;
 const durOf=buy=>{const r=cfg.tlt.find(x=>num(x.buy)===num(buy));return r?num(r.dur):0};
 function derive(){
