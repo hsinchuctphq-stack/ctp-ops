@@ -1051,6 +1051,7 @@ body{background:var(--bg);color:var(--ink)}
       </div>
       <p class="note" data-spyonly="chk">依人員所屬館別分組：其他館的人員來支援、本館人員加班、外部支援分開列，方便兩館對帳。金額取自每天日報「人力支援」的支付金額；勾「已核對」會記在該天日報上，兩館都看得到。</p>
     </div>
+    <div id="spy-bk" data-spyonly="chk"></div>
     <div class="kpis k8" id="spy-kpis" data-spyonly="chk" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
     <div id="spy-body" data-spyonly="chk"></div>
     <div id="spy-alloc" data-spyonly="alloc" hidden></div>
@@ -1207,7 +1208,20 @@ body{background:var(--bg);color:var(--ink)}
         <label class="f" style="width:150px"><span>館別</span><select class="in" id="p-branch"></select></label>
         <label class="f" style="width:110px"><span>時薪</span><input class="in n" id="p-rate" inputmode="numeric"></label>
         <button class="btn primary" type="submit">＋ 新增人員</button>
+        <button class="btn" type="button" id="pi-tog">批次匯入時薪／車馬費…</button>
       </form>
+      <div id="pi-box" hidden style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px">
+        <p class="note" style="margin-top:0">貼上支援名單（每人一段、段與段之間空一行）：第一行姓名（可加「（地區）」），之後是支援日期、「時薪 $300」、「車馬通勤 $500」或「住宿+車馬通勤 $3000」。名冊沒有的人新增為「外部支援」；已在名冊的人只更新時薪、車馬費，不改身分與館別。只有「住宿+車馬通勤」整趟金額的人，車馬費不填，金額寫進備註。</p>
+        <textarea class="in" id="pi-text" rows="8" style="width:100%;height:auto;font-family:inherit" placeholder="小白 （桃園）&#10;固定支援 保5小&#10;時薪 $300&#10;車馬通勤 $500"></textarea>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <button class="btn" type="button" id="pi-prev">預覽</button>
+          <label class="jpchk"><input type="checkbox" id="pi-bk" checked> 同時建立支援預約（日報自動帶入、檢查漏登）</label>
+          <label class="jpchk"><input type="checkbox" id="pi-note"> 已有備註的人也覆蓋備註</label>
+          <span class="spacer" style="flex:1"></span>
+          <button class="btn primary" type="button" id="pi-go" disabled>套用到員工名冊</button>
+        </div>
+        <div class="tbl-wrap" style="margin-top:10px"><table class="hist" id="pi-table" style="min-width:820px"></table></div>
+      </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
         <select class="in" id="p-fbranch" style="width:auto;min-width:140px"></select>
         <select class="in" id="p-fkind" style="width:auto;min-width:120px"></select>
@@ -1727,7 +1741,7 @@ function renderLines(){fillSupportList();
       ${numIn(`${key}.${i}.amt`,r.amt,"金額")}
       <button type="button" class="icon-x" data-delline="${key}.${i}" aria-label="刪除">×</button></div>`).join("")}
     <button type="button" class="btn sm add" data-addline="${key}">＋ 新增</button></div>`;
-  const supGrp=`<div class="grp"><div class="grp-h"><span>人力支援（人事成本）</span><b id="sum-support">0</b></div>
+  const supGrp=`<div class="grp"><div class="grp-h"><span>人力支援（人事成本）</span><b id="sum-support">0</b></div><div id="bk-day"></div>
     ${D.support.map((r,i)=>`<div class="sup-line">
       <label class="sf sup-who"><span>① 支援人員</span>${supSel(i,r.who)}</label>
       <label class="sf"><span>② 時數</span><input class="in n dec" data-k="support.${i}.hours" value="${esc(r.hours??"")}" inputmode="decimal" placeholder="小時"></label>
@@ -2045,7 +2059,7 @@ setv.addEventListener("click",e=>{
 $("ref-reset").addEventListener("click",()=>{cfg.tlt=clone(DEF_TLT);cfg.mttList=clone(DEF_MTT);cfg.names=DEF_NAMES.slice();saveCfg();renderSettings();toast("對照表已還原預設")});
 $("bk-export").addEventListener("click",()=>{
   flush();const days={};store.days().forEach(x=>days[x]=store.get("day:"+x));
-  download(`營運管理系統備份_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,authreq:AREQ,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST}}),"application/json");
+  download(`營運管理系統備份_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST}}),"application/json");
   toast("備份已下載");
 });
 $("bk-file").addEventListener("change",e=>{
@@ -2057,6 +2071,7 @@ $("bk-file").addEventListener("change",e=>{
       if(Array.isArray(j.credit)){credit=j.credit;saveCredit()}
       if(Array.isArray(j.proj)){PJ=j.proj;savePJ()}
       if(Array.isArray(j.supx)){SUPX=j.supx;store.set("supx",SUPX)}
+      if(Array.isArray(j.supbk)){SUPBK=j.supbk;saveBK()}
       if(Array.isArray(j.authreq)){AREQ=j.authreq;saveAREQ()}
       if(j.sched)Object.entries(j.sched).forEach(([m,v])=>{if(v&&v.people)store.set("sched:"+m,v)});
       if(j.fin){TXm=j.fin.tx||[];EVm=j.fin.ev||[];OVR=j.fin.ovr||{};EVMETA=j.fin.evmeta||{};XF=j.fin.xfer||[];RCV=j.fin.recv||[];CLOSE=j.fin.close||{};OPEN=j.fin.open||null;HIST=j.fin.hist||{months:{}};saveTXm();saveEVm();saveOVR();saveEVMETA();saveXF();saveRCV();saveCLOSE();saveOPEN();saveHIST()}
@@ -2515,6 +2530,7 @@ function supSel(i,who){const v=String(who||"").trim(),act=cfg.people.filter(p=>p
     <option value="__newsup">＋ 名單外的人…</option></select>`}
 const supSug=r=>String(r.hours??"").trim()!==""&&String(r.rate??"").trim()!==""?Math.round(num(r.hours)*num(r.rate)+num(r.travel)):null;
 function supSync(){
+  bkDayBanner();
   (D.support||[]).forEach((r,i)=>{
     const p=supFind(r.who);
     if(p&&(("hours" in r)||String(r.amt??"").trim()==="")&&r.autoFrom!==p.name&&String(r.rate??"").trim()===""&&String(r.travel??"").trim()===""&&(String(r.amt??"").trim()===""||r.autoFrom)){r.rate=p.rate===""||p.rate==null?"":num(p.rate);r.travel=p.travel===""||p.travel==null?"":num(p.travel);r.autoFrom=p.name}
@@ -2523,11 +2539,57 @@ function supSync(){
     const tv=document.querySelector(`[data-k="support.${i}.travel"]`);if(tv&&document.activeElement!==tv)tv.value=show(r.travel);
     const h=document.querySelector(`[data-suphint="${i}"]`);if(!h)return;
     const who=String(r.who||"").trim(),rate=String(r.rate??"").trim()!=="";
-    const hh=!who?"":!rate?`${p?"員工名冊沒有設定時薪":"名單外人員"}，請直接填支付金額（含車馬費）${p?"（可到「員工名冊」頁補上時薪）":""}`
+    let hh=!who?"":!rate?`${p?"員工名冊沒有設定時薪":"名單外人員"}，請直接填支付金額（含車馬費）${p?"（可到「員工名冊」頁補上時薪）":""}`
       :`時薪 <b>${fmt(num(r.rate))}</b>${num(r.travel)?` ＋ 車馬費 <b>${fmt(num(r.travel))}</b>`:""}${sug!=null?` → 建議 <b>${fmt(num(r.hours))}</b> 小時 × ${fmt(num(r.rate))}${num(r.travel)?" ＋ "+fmt(num(r.travel)):""} ＝ <b>${fmt(sug)}</b>`:"，填時數後自動帶入金額"}${r.amtSet&&sug!=null&&num(r.amt)!==sug?`・<span style="color:var(--warn)">已手動改為 ${fmt(num(r.amt))}</span> <button type="button" data-supreset="${i}">改回建議金額</button>`:""}`;
+    const bk=who?(r.bk&&SUPBK.find(b=>b.id===r.bk))||bkFor(D.date,who):null,bw=bkCheck(bk,r.hours);
+    if(bk)hh=`<span style="color:var(--ink-2)">📅 預約 ${esc(bk.start)}・${esc(bkRule(bk))}${num(bk.lodge)?`・車馬費含住宿分攤 ${fmt(num(bk.lodge))}`:""}</span>${bw?` <b style="color:var(--bad)">⚠ ${esc(bw)}</b>`:""}<br>`+hh;
+    else if(p&&p.kind==="外部支援"&&SUPBK.some(b=>b.who.toLowerCase()===who.toLowerCase()))hh=`<span style="color:var(--warn)">此人今天沒有預約，請確認日期</span><br>`+hh;
     if(h.innerHTML!==hh)h.innerHTML=hh;   // 內容沒變就不重畫，避免按鈕在點擊過程中被換掉
   });
 }
+
+/* ================= 支援預約（2026-12-01） =================
+   store "supbk"：[{id:"bk:日期:姓名", date, who, start:"18:00", min（保底／固定時數）, max（上限，""＝不限）, fixed（不加＝固定 min 小時）, cond（原文條件）, travel（當天車馬費）, lodge（住宿＋車馬整趟金額分攤到這天）, createdAt, updatedAt}]
+   日報人力支援列帶入時新增欄位 support[i].bk（對應的預約 id，只新增欄位） */
+let SUPBK=store.get("supbk")||[];
+const saveBK=()=>store.set("supbk",SUPBK);
+const bkId=(date,who)=>`bk:${date}:${String(who).trim()}`;
+function bkPut(b){const id=bkId(b.date,b.who),now=Date.now(),i=SUPBK.findIndex(x=>x.id===id);const rec=Object.assign({},i>=0?SUPBK[i]:{createdAt:now},b,{id,who:String(b.who).trim(),updatedAt:now});if(i>=0)SUPBK[i]=rec;else SUPBK.push(rec)}
+const bkOn=date=>SUPBK.filter(b=>b.date===date).sort((a,b)=>(a.start||"").localeCompare(b.start||"")||a.who.localeCompare(b.who));
+const bkFor=(date,who)=>{const n=String(who||"").trim().toLowerCase();return n?SUPBK.find(b=>b.date===date&&b.who.toLowerCase()===n):null};
+const bkRule=b=>b.fixed?`固定 ${b.min} 小時（不加）`:b.min!==""&&b.min!=null?`保底 ${b.min} 小時${b.max?`、上限 ${b.max} 小時`:""}`:"";
+function bkShift(b){const h=String(b.start||"").match(/^(\d{1,2}):(\d{2})/);if(!h)return "晚";const st=+h[1]+(+h[2])/60,sp=schedSplit(),en=st+(num(b.min)||5);return st>=sp-0.01?"晚":en<=sp+0.01?"早":"跨"}
+function bkCheck(b,hours){if(!b||String(hours??"").trim()==="")return "";const h=num(hours);
+  if(b.fixed&&h!==num(b.min))return `預約為固定 ${b.min} 小時（不加），這裡填 ${h} 小時`;
+  if(b.min!==""&&b.min!=null&&h<num(b.min))return `預約保底 ${b.min} 小時，這裡只填 ${h} 小時`;
+  if(b.max&&h>num(b.max))return `預約上限 ${b.max} 小時，這裡填了 ${h} 小時`;return ""}
+function bkRow(b){const p=supFind(b.who);return {who:b.who,shift:bkShift(b),hours:b.min===""||b.min==null?"":num(b.min),rate:p&&p.rate!==""&&p.rate!=null?num(p.rate):"",travel:num(b.travel)+num(b.lodge)||"",amt:"",autoFrom:p?p.name:"",bk:b.id}}
+function bkMissing(d){const inD=new Set((d.support||[]).map(r=>String(r.who||"").trim().toLowerCase()).filter(Boolean));return bkOn(d.date).filter(b=>!inD.has(b.who.toLowerCase()))}
+function bkAddDay(ids){const L=bkMissing(D).filter(b=>!ids||ids.includes(b.id));if(!L.length)return;
+  L.forEach(b=>{const row=bkRow(b),i=D.support.findIndex(r=>!(r.who||"").trim()&&!num(r.amt)&&!supHas(r));if(i>=0)D.support[i]=row;else D.support.push(row)});
+  renderLines();refresh();save();toast(`已帶入 ${L.map(b=>b.who).join("、")}，有延長再改時數`)}
+function bkDayBanner(){const el=$("bk-day");if(!el)return;const M=bkMissing(D),n=bkOn(D.date).length;
+  const h=!n?"":M.length?`<div class="sup-hint" style="background:#fff7e6;border:1px solid #f0c36d;border-radius:8px;padding:8px 10px;margin:6px 0">📅 今天有 ${n} 位預約支援，<b>${M.length} 位還沒登記</b>：${M.map(b=>`<button type="button" class="btn sm" data-bkadd="${esc(b.id)}">${esc(b.who)} ${esc(b.start)}・${esc(bkRule(b))}</button>`).join(" ")} <button type="button" class="btn sm primary" data-bkadd="*">全部帶入</button></div>`
+    :`<div class="sup-hint" style="margin:6px 0;color:var(--ink-2)">📅 今天預約的 ${n} 位都已登記</div>`;
+  if(el.innerHTML!==h)el.innerHTML=h}
+$("exp").addEventListener("click",e=>{const b=e.target.closest("[data-bkadd]");if(!b)return;bkAddDay(b.dataset.bkadd==="*"?null:[b.dataset.bkadd])});
+function renderSpyBk(from,to,q){const el=$("spy-bk");const t=todayISO();
+  const L=SUPBK.filter(b=>b.date>=from&&b.date<=to&&(!q||b.who.toLowerCase().includes(q))).sort((a,b)=>a.date.localeCompare(b.date)||(a.start||"").localeCompare(b.start||"")||a.who.localeCompare(b.who));
+  if(!L.length){el.innerHTML="";return}
+  const rows=L.map(b=>{const d=b.date===D.date?D:store.get("day:"+b.date),r=d&&(d.support||[]).find(x=>String(x.who||"").trim().toLowerCase()===b.who.toLowerCase());
+    const w=r?bkCheck(b,r.hours):"",st=r?(w?"warn":"ok"):b.date>t?"future":"miss";return {b,r,w,st}});
+  const miss=rows.filter(x=>x.st==="miss"),warn=rows.filter(x=>x.st==="warn");
+  const stH=x=>x.st==="ok"?`<span class="tag t-in">已登記</span> ${f1(num(x.r.hours))} 小時・${fmt(num(x.r.amt))}`:x.st==="warn"?`<span class="tag" style="background:#fff3cd;color:#8a5a00">時數不符</span> ${esc(x.w)}・${fmt(num(x.r.amt))}`
+    :x.st==="miss"?`<span class="tag" style="background:#fde2e2;color:#b42318">未登記</span> <button type="button" class="btn sm" data-bkopen="${x.b.date}">開啟日報</button>`:`<span style="color:var(--muted)">未到</span>`;
+  el.innerHTML=`<div class="card"><div class="card-h"><h2>支援預約 <span class="sub">${L.length} 筆・${miss.length?`<b style="color:var(--bad)">未登記 ${miss.length}</b>`:"沒有漏登"}${warn.length?`・<b style="color:var(--warn)">時數不符 ${warn.length}</b>`:""}</span></h2><span class="spacer"></span><button class="btn sm" type="button" id="bk-tog">${spyBkAll?"只看需處理":"顯示全部"}</button></div>
+    <div class="tbl-wrap"><table class="hist" style="min-width:820px"><thead><tr><th>日期</th><th>姓名</th><th>上班</th><th>計薪規則</th><th>車馬費</th><th>住宿分攤</th><th>日報狀態</th><th></th></tr></thead><tbody>
+    ${rows.filter(x=>spyBkAll||x.st==="miss"||x.st==="warn").map(x=>`<tr><td>${x.b.date.slice(5).replace("-","/")} ${wdOf(x.b.date)}</td><td style="text-align:left"><b>${esc(x.b.who)}</b></td><td>${esc(x.b.start||"")}</td><td style="text-align:left">${esc(bkRule(x.b))}</td><td>${num(x.b.travel)?fmt(num(x.b.travel)):""}</td><td>${num(x.b.lodge)?fmt(num(x.b.lodge)):""}</td><td style="text-align:left">${stH(x)}</td><td><button type="button" class="icon-x" data-bkdel="${esc(x.b.id)}" aria-label="刪除預約">×</button></td></tr>`).join("")||`<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:14px">這段期間的預約都已登記、時數相符</td></tr>`}
+    </tbody></table></div><p class="note" style="margin-bottom:0">預約在「員工名冊 → 批次匯入時薪／車馬費」貼上名單時建立。「未登記」＝日期已過但當天日報沒有這個人，可能漏登；「時數不符」＝日報時數低於保底、超過上限，或「不加」的人時數不是固定時數。</p></div>`}
+let spyBkAll=false;
+$("spy-bk").addEventListener("click",e=>{const t=e.target;
+  if(t.id==="bk-tog"){spyBkAll=!spyBkAll;renderSupay();return}
+  if(t.dataset.bkopen){goDate(t.dataset.bkopen);showView("day");return}
+  if(t.dataset.bkdel){const i=SUPBK.findIndex(b=>b.id===t.dataset.bkdel);if(i<0)return;const rm=SUPBK.splice(i,1)[0];saveBK();renderSupay();toast(`已刪除 ${rm.who} ${rm.date.slice(5).replace("-","/")} 的預約`,()=>{SUPBK.splice(i,0,rm);saveBK();renderSupay()})}});
 
 
 let spScope="month";
@@ -2725,6 +2787,54 @@ $("p-table").addEventListener("focusout",e=>{const el=e.target;if(el.classList.c
 $("p-table").addEventListener("click",e=>{
   const b=e.target.closest("[data-pdel]");if(!b)return;const i=+b.dataset.pdel;const rm=cfg.people.splice(i,1)[0];saveCfg();renderPeople();
   toast(`已刪除「${rm.name}」`,()=>{cfg.people.splice(i,0,rm);saveCfg();renderPeople()})});
+/* 批次匯入時薪／車馬費（2026-12-01）：貼上支援名單文字 → 預覽 → 套用。只寫入既有欄位 name/kind/branch/rate/travel/note/active，不新增資料欄位 */
+let PI=null;
+function piParse(t){
+  const money=s=>{const m=String(s).match(/\$\s*([\d,]+)/);return m?num(m[1]):null};
+  const now=todayISO(),cy=+now.slice(0,4),cm=+now.slice(5,7);
+  const iso=(m,d)=>`${m<cm-1?cy+1:cy}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;   // 沒寫年份：比本月早 2 個月以上視為明年
+  const dlist=pre=>{const out=[];let m=null;String(pre).split(/[、,，\s]+/).forEach(x=>{const a=x.match(/^(\d{1,2})\/(\d{1,2})$/),b=x.match(/^(\d{1,2})$/);if(a){m=+a[1];out.push(iso(m,+a[2]))}else if(b&&m)out.push(iso(m,+b[1]))});return out};
+  return String(t||"").replace(/\r/g,"").split(/\n\s*\n/).map(b=>b.split("\n").map(s=>s.trim()).filter(Boolean)).filter(b=>b.length).map(L=>{
+    const h=L[0].match(/^(.+?)\s*[（(]\s*([^）)]*?)\s*[）)]\s*$/);const name=(h?h[1]:L[0]).trim(),area=h?h[2]:"";
+    let rate=null,travel=null,tDates=null;const dates=[],pkg=[],pk=[],misc=[];
+    L.slice(1).forEach(s=>{
+      if(/時薪/.test(s)){const v=money(s);if(v!=null)rate=v;return}
+      if(/住宿/.test(s)){pkg.push(s.replace(/\$\s*([\d,]+)/,(x,a)=>"$"+fmt(num(a))).replace(/\s+/g," "));
+        const r=s.match(/(\d{1,2})\/(\d{1,2})\s*[～~\-–至到]\s*(?:(\d{1,2})\/)?(\d{1,2})/);pk.push({amt:money(s)||0,from:r?iso(+r[1],+r[2]):"",to:r?iso(+(r[3]||r[1]),+r[4]):""});return}
+      if(/車馬|交通|車資/.test(s)){const v=money(s),pre=s.split(/車馬|交通|車資/)[0].trim();if(travel==null&&v!=null){travel=v;if(pre){misc.push(`車馬費 $${fmt(v)} 適用 ${pre}`);tDates=dlist(pre)}}else misc.push(s);return}
+      const d=s.match(/^(\d{1,2})\s*[\/:：]\s*(\d{1,2})\s+(?:(\d{1,2})[:：](\d{2})\s*)?(.*)$/);
+      if(d){const c=d[5].replace(/\s+/g," ").trim(),mn=c.match(/(?:保|固定)\s*(\d+(?:\.\d+)?)/),mx=c.match(/上限\s*(\d+(?:\.\d+)?)/);
+        dates.push({d:`${+d[1]}/${+d[2]}`,date:iso(+d[1],+d[2]),start:d[3]?`${d[3].padStart(2,"0")}:${d[4]}`:"",c,min:mn?num(mn[1]):"",max:mx?num(mx[1]):"",fixed:/不加/.test(c)});return}
+      misc.push(s)});
+    const G={};dates.forEach(x=>(G[x.c]=G[x.c]||[]).push(x.d));
+    const note=[area,...Object.entries(G).map(([c,ds])=>ds.join("、")+(c?" "+c:"")),...pkg,...misc].filter(Boolean).join("；");
+    // 支援預約：每個日期一筆；住宿＋車馬整趟金額平均分到範圍內的預約日（餘數加在第一天）
+    const bk=dates.map(x=>({date:x.date,start:x.start,min:x.min,max:x.fixed?x.min:x.max,fixed:x.fixed,cond:x.c,travel:0,lodge:0}));
+    pk.forEach(P=>{const D=bk.filter(b=>!P.from||(b.date>=P.from&&b.date<=P.to));if(!D.length)return;const base=Math.floor(P.amt/D.length);D.forEach((b,i)=>{b.lodge+=base+(i?0:P.amt-base*D.length);b.pkg=true})});
+    bk.forEach(b=>{if(!b.pkg&&travel!=null&&(!tDates||tDates.includes(b.date)))b.travel=travel;delete b.pkg});
+    return {name,area,rate,travel,note,bk,pkgOnly:travel==null&&pkg.length>0}}).filter(r=>r.name)}
+function piRender(){const ow=$("pi-note").checked;
+  if(!PI||!PI.length){$("pi-table").innerHTML=PI?`<tbody><tr><td style="color:var(--muted);padding:14px">沒有讀到任何人員</td></tr></tbody>`:"";$("pi-go").disabled=true;return}
+  const v=x=>x===""||x==null?"—":fmt(num(x)),chg=(a,b)=>b==null?`${v(a)}<span style="color:var(--muted)">（不變）</span>`:(String(a)===String(b)?v(b):`${a===""||a==null?"":`<s style="color:var(--muted)">${v(a)}</s> → `}<b>${v(b)}</b>`);
+  $("pi-table").innerHTML=`<thead><tr><th>姓名</th><th>動作</th><th>時薪</th><th>車馬費（每次）</th><th>支援預約</th><th>備註</th></tr></thead><tbody>`+PI.map(r=>{const ex=cfg.people.find(p=>p.name.trim().toLowerCase()===r.name.toLowerCase());
+    const act=ex?`更新（${esc(ex.kind)}・${esc(shortBr(ex.branch))}）${ex.active===false?"・重新啟用":""}`:`<span class="tag t-in">新增外部支援</span>`;
+    const keep=ex&&ex.note&&!ow&&ex.note!==r.note;
+    return `<tr><td style="text-align:left"><b>${esc(r.name)}</b></td><td style="text-align:left">${act}</td><td>${!ex&&r.rate==null?"—":chg(ex?ex.rate:"",r.rate)}</td><td>${!ex&&r.travel==null?"—":chg(ex?ex.travel:"",r.travel)}${r.pkgOnly?`<div style="font-size:12px;color:var(--muted)">整趟住宿＋車馬，見備註</div>`:""}</td>
+      <td style="text-align:left;font-size:12.5px;white-space:nowrap">${!$("pi-bk").checked||!r.bk.length?"—":`${r.bk.length} 天`+(r.bk.some(b=>b.lodge)?`<div style="color:var(--muted)">住宿分攤 ${[...new Set(r.bk.filter(b=>b.lodge).map(b=>fmt(b.lodge)))].join("／")}／天</div>`:"")}</td>
+      <td style="text-align:left;font-size:12.5px;max-width:420px">${keep?`<span style="color:var(--muted)">保留原備註：${esc(ex.note)}</span>`:esc(r.note)}</td></tr>`}).join("")+`</tbody>`;
+  $("pi-go").disabled=false}
+$("pi-tog").addEventListener("click",()=>{$("pi-box").hidden=!$("pi-box").hidden;if(!$("pi-box").hidden)$("pi-text").focus()});
+$("pi-prev").addEventListener("click",()=>{PI=piParse($("pi-text").value);piRender()});
+$("pi-text").addEventListener("input",()=>{PI=null;$("pi-go").disabled=true});
+$("pi-note").addEventListener("change",()=>{if(PI)piRender()});$("pi-bk").addEventListener("change",()=>{if(PI)piRender()});
+$("pi-go").addEventListener("click",()=>{if(!PI||!PI.length)return;const ow=$("pi-note").checked,snap=JSON.parse(JSON.stringify(cfg.people));let nAdd=0,nUp=0;
+  PI.forEach(r=>{const ex=cfg.people.find(p=>p.name.trim().toLowerCase()===r.name.toLowerCase());
+    if(ex){if(r.rate!=null)ex.rate=r.rate;if(r.travel!=null)ex.travel=r.travel;if(r.note&&(!ex.note||ow))ex.note=r.note;ex.active=true;nUp++}
+    else{cfg.people.push(normPerson({name:r.name,role:"",kind:"外部支援",branch:cfg.homeBranch||(cfg.branches||[])[0],rate:r.rate??"",travel:r.travel??"",note:r.note,active:true}));nAdd++}});
+  let nBk=0;const bkSnap=JSON.parse(JSON.stringify(SUPBK));
+  if($("pi-bk").checked)PI.forEach(r=>r.bk.forEach(b=>{bkPut(Object.assign({who:r.name},b));nBk++}));if(nBk)saveBK();
+  saveCfg();PI=null;$("pi-text").value="";$("pi-table").innerHTML="";$("pi-go").disabled=true;$("pi-box").hidden=true;renderPeople();
+  toast(`已新增 ${nAdd} 位、更新 ${nUp} 位${nBk?`，建立 ${nBk} 筆支援預約`:""}`,()=>{cfg.people=snap;saveCfg();if(nBk){SUPBK=bkSnap;saveBK()}renderPeople()})});
 
 /* ================= 支援薪資核對 =================
    來源：日報人力支援（日報屬於「日報所屬館別」，所以都是在該館發生的支援）；依人員所屬館別分組，給兩館對帳。
@@ -2744,6 +2854,7 @@ function renderSupay(){
   const [from,to]=spyRange(),bf=$("spy-br").value,q=($("spy-q").value||"").trim().toLowerCase();
   const gs=[...new Set(spyRows("0000","9999").map(spyGroup))];$("spy-br").innerHTML=`<option value="">全部人員</option>`+gs.map(g=>`<option${g===bf?" selected":""}>${esc(g)}</option>`).join("");
   document.querySelectorAll("#spy-st button").forEach(b=>b.className=b.dataset.v===spySt?"on o":"");
+  renderSpyBk(from,to,q);
   const all=spyRows(from,to).filter(r=>(!bf||spyGroup(r)===bf)&&(!q||r.who.toLowerCase().includes(q))),rows=all.filter(r=>spySt==="all"||(spySt==="ok"?r.chk:!r.chk));
   const T=spySum(all);
   $("spy-sub").textContent=`${from.replace(/-/g,"/")} – ${to.replace(/-/g,"/")}・支援地點：${cfg.homeBranch}（日報所屬館別）`;
@@ -3071,6 +3182,7 @@ function renderFind(){
     const inf=inferShift(p.name,date),fit=inf?need.every(s=>inf.sh.includes(s)||inf.sh.includes("跨")):null;
     const row={p,K,fit,inf,n:recent[key]||0,st:stTag(K,isExt)};
     if(inDay.has(key)){skip.push(`${p.name}（已在日報）`);return}
+    const bk=bkFor(date,p.name);if(bk){row.st=`<span class="st s-off">已預約 ${esc(bk.start)}</span>`;row.why="已預約支援，日報可一鍵帶入";row.on=true;G.d.push(row);return}
     if(K.t==="work"){if(need.some(s=>K.sh.includes(s))){row.why="已在這個班";row.on=true;G.d.push(row);return}row.why="可詢問延長";G.c.push(row);return}
     if(K.t==="off"){if(K.leave){row.why="不列入詢問";row.on=true;G.d.push(row);return}row.why="";G.a.push(row);return}
     row.why="";G.b.push(row)});
@@ -3083,7 +3195,7 @@ function renderFind(){
   const grp=(t,sub,L)=>L.length?`<tr class="gh"><td colspan="10">${t}（${L.length}）<small>${sub}</small></td></tr>`+L.sort(sortF).map(tr).join(""):"";
   const n=G.a.length+G.b.length+G.c.length;
   $("sc-result").innerHTML=`<div class="tbl-wrap"><table class="sc-res" style="min-width:920px"><tr><th>姓名</th><th>館別</th><th>身分</th><th>當天狀況</th><th>平常時段（依班表推測）</th><th style="text-align:right">時薪</th><th style="text-align:right">車資</th><th style="text-align:right">近 30 天支援</th><th>聯絡方式</th><th></th></tr>
-    ${grp("① 當天休假","班表排休，優先詢問",G.a)}${grp("② 沒有排班","班表空白、沒有班表或外部支援人員",G.b)}${grp("③ 當天上另一班","可詢問是否延長或加班",G.c)}${grp("④ 當天已在班／請假","不需詢問，僅供查看",G.d)}
+    ${grp("① 當天休假","班表排休，優先詢問",G.a)}${grp("② 沒有排班","班表空白、沒有班表或外部支援人員",G.b)}${grp("③ 當天上另一班","可詢問是否延長或加班",G.c)}${grp("④ 當天已在班／已預約／請假","不需詢問，僅供查看",G.d)}
     ${n?"":`<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:20px">找不到可支援的人；可以勾選「含其他館人員」或「含外部支援」擴大範圍</td></tr>`}</table></div>
     <p class="note">${date.slice(5).replace("-","/")} ${wdOf(date)} ${sh}班 · ${esc(B)}缺人 · 排序：同館優先 → 平常就上這個班 → 時薪低到高${skip.length?`<br>已在當天日報，不列入：${skip.map(esc).join("、")}`:""}${hasS?"":`<br><span style="color:var(--warn)">${+date.slice(5,7)} 月還沒有班表，「當天狀況」無法判斷${schedMonths().length?`（已存的班表：${schedMonths().map(x=>+x.slice(5)+" 月").join("、")}；平常時段會參考相鄰月份）`:""}，請上傳 ${+date.slice(5,7)} 月班表或改選日期</span>`}</p>`;
 }
@@ -5071,6 +5183,7 @@ function changed(keys){
     else if(k==="fin:hist"){HIST=store.get(k)||{months:{}};fixHist()}
     else if(k==="proj")PJ=store.get("proj")||[];
     else if(k==="supx")SUPX=store.get("supx")||[];
+    else if(k==="supbk")SUPBK=store.get("supbk")||[];
     else if(k==="authreq")AREQ=store.get("authreq")||[];
     else if(k==="day:"+D.date)day=true;
   });
