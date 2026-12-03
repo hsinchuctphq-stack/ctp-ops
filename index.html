@@ -1305,7 +1305,7 @@ body{background:var(--bg);color:var(--ink)}
       <div class="f"><span>&nbsp;</span><div style="display:flex;gap:6px"><button class="btn" type="button" data-mstep="-1" aria-label="上個月">◀</button><button class="btn" type="button" data-mstep="1" aria-label="下個月">▶</button></div></div>
       <div class="f"><span>顯示層級</span><div class="seg"><button type="button" data-lv="main">大項</button><button type="button" data-lv="sub">小項</button></div></div><label class="chk"><input type="checkbox" class="plzero"> 顯示金額為 0 的科目</label>
       <span class="sp"></span>
-      <button class="btn" type="button" id="mp-csv">匯出 CSV</button>
+      <button class="btn" type="button" id="mp-csv">匯出 CSV</button><button class="btn" type="button" id="mp-dcsv" title="當月每一天一列（日期＋A～Q 欄），不含標題列，貼到試算表「每日明細」">匯出逐日 CSV</button>
       <button class="btn primary" type="button" id="mp-print">列印</button>
     </div>
     <div id="mp-body"></div>
@@ -5146,6 +5146,16 @@ function renderMPL(){const P=mplParts();$("mp-title").innerHTML=P.title;
   if(P.empty){$("mp-body").innerHTML=`<div class="empty-state"><p>${ymLabel(P.p)}沒有損益資料。可以用上方 ◀ ▶ 切換月份。</p></div>`;return}
   $("mp-body").innerHTML=P.kpis+(P.chk?`<div style="height:14px"></div>`+P.chk:"")+`<div style="height:14px"></div>`+P.pl+P.rat}
 ["mp-year","mp-month","mp-branch"].forEach(id=>$(id).addEventListener("change",()=>{FR.y=+$("mp-year").value;FR.m=+$("mp-month").value;FR.b=$("mp-branch").value;renderMPL()}));
+/* 2026-12-03 逐日 CSV：對應試算表「每日明細」A～Q 欄，不含標題列；只算日報（不含零用金庫、手動交易） */
+function dayRowsCSV(m){const {TX}=allData();const byD={};TX.forEach(t=>{if(t.src==="daily"&&t.date&&t.date.startsWith(m))(byD[t.date]=byD[t.date]||[]).push(t)});
+  const days=store.days().filter(x=>x.startsWith(m)&&!isHist(x)).sort();
+  return days.map(date=>{const P=PL(byD[date]||[],m,""),L=P.L,g=(a,b)=>Math.round((L[a]||{})[b]||0);
+    const d=loadDay(date);let tg=0,tp=0,ts=0,tn=0,mn=0;
+    d.sessions.forEach(x=>{const n=num(x.n);if(n<=0)return;const c=calcSession(x);if(isMTT(x.type))mn+=n;else{tg+=c.g;tp+=c.prize;ts++;tn+=n}});
+    return [date,g("營業收入","TLT 限時錦標賽服務費"),g("營業收入","MTT 一般錦標賽服務費"),g("營業收入","入會費"),g("優惠與折讓","賽事優惠"),g("優惠與折讓","活動票券"),g("優惠與折讓","公關票券"),g("優惠與折讓","其他優惠"),
+      g("直接營運成本","玩家餐點"),g("直接營運成本","非常態人事"),g("直接營運成本","未過保底支付額"),Math.round(P.nonop),Math.round(tg),Math.round(tp),ts,tn,mn]});}
+$("mp-dcsv").addEventListener("click",()=>{const p=ymOf(FR.y,FR.m),R=dayRowsCSV(p);if(!R.length){toast("這個月沒有日報");return}
+  download(`每日明細_${p}.csv`,"\ufeff"+R.map(r=>r.map(csvq).join(",")).join("\r\n"),"text/csv");toast(`已下載 ${R.length} 天的逐日資料`)});
 $("mp-csv").addEventListener("click",()=>{   // 2026-12-03：只有「會計科目、本月」兩欄、不含標題列（財務總覽 r-csv 同）
 const P=mplParts();if(P.empty){toast("這個月沒有資料");return}
   download(`月度損益表_${P.p}_${FR.b||"全部館別"}.csv`,"﻿"+plRowsCSV([],[P.cur],true),"text/csv")});
