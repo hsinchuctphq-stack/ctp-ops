@@ -1177,16 +1177,16 @@ body{background:var(--bg);color:var(--ink)}
       <span class="sub" id="au-sub" style="color:var(--muted)"></span>
     </div>
     <div class="card">
-      <div class="card-h"><h2>新增請款申請 <span class="sub">送出後由直屬上一級審核；核准後才能到零用金庫請款，請款完成才扣預算</span></h2></div>
-      <div class="v-form" id="ap-form"></div>
-    </div>
-    <div class="card">
       <div class="card-h"><h2>申請清單與審核</h2>
         <select class="in" id="ap-st" style="width:auto"><option value="">全部狀態</option><option>待審核</option><option>已核准</option><option>已請款</option><option>已駁回</option><option>已取消</option></select>
         <span class="spacer"></span><span class="sub" id="ap-count"></span>
       </div>
       <div class="tbl-wrap"><table class="hist" id="ap-table"></table></div>
-      <p class="note">審核人只能選該筆預算職位的直屬上一級，不能審核自己的申請（兼任時該層只有本人就由再上一級審核；使用上級授權的預算時，由授權的上級審核；最上層職位自己的預算由本人確認）。核准時系統只記錄選的審核人姓名，不會驗證登入帳號。「已請款」＝已在零用金庫請款，刪除那筆金庫紀錄就會回到「已核准」。</p>
+      <p class="note">審核人只能選該筆預算職位的直屬上一級，不能審核自己的申請（兼任時該層只有本人就由再上一級審核；使用上級授權的預算時，由授權的上級審核；最上層職位自己的預算由本人確認）。核准時系統只記錄選的審核人姓名，不會驗證登入帳號。一般支出是「先支出，再請款」：零用金庫支出時自動建立待審核申請（標示「先支出・待審核」），核准即完成請款。「已請款」＝已在零用金庫請款，刪除那筆金庫紀錄就會回到「已核准」。</p>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>事前申請（選用） <span class="sub">大額或事先規劃的支出可先送審；核准後到零用金庫選「用事前核准的申請」支出，支出時才扣預算</span></h2></div>
+      <div class="v-form" id="ap-form"></div>
     </div>
     <div class="card">
       <div class="card-h"><h2>預算統計 <span class="sub" id="va-sub"></span></h2><span class="spacer"></span><button class="btn" type="button" id="va-csv">匯出 CSV</button></div>
@@ -3942,7 +3942,7 @@ $("ap-table").addEventListener("click",e=>{const b=e.target.closest("button");if
 /* ---------- 零用金庫請款：必須選已核准的申請（授權預算適用月份起） ---------- */
 // 2026-12-01：日常消耗品（含各小項）不計入授權預算，不需申請、不選預算，零用金庫直接請款（類別每月上限照常提醒）
 const noBud=cat=>/^日常消耗品/.test(String(cat||""));
-let AUTHF={app:"",mode:"app",hk:"",picks:[],pj:""};   // mode：app＝選已核准的申請；pre＝先支出，同時建立待審核的申請（先支後審）
+let AUTHF={app:"",mode:"pre",hk:"",picks:[],pj:""};   // mode：pre＝先支出，同時建立待審核的請款申請（2026-12-03 起為預設）；app＝用事前核准的申請
 function renderAuthBox(){
   const box=$("vf-auth");if(!box)return;
   const date=$("vf-date").value||todayISO(),m=date.slice(0,7),amt=num($("vf-amt").value);
@@ -3951,10 +3951,10 @@ function renderAuthBox(){
     box.innerHTML=`<div class="ar"><span class="ok">✓ 日常消耗品不計入授權預算，不需申請、不用選預算，直接按「新增紀錄」請款。</span></div>${capHTML({date,branch:(pByName(req)||{}).branch||cfg.homeBranch,cat:$("vf-cat").value},amt,"","")}`;return}
   const apps=AREQ.filter(a=>appStatus(a)==="已核准").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
   const npre=AREQ.filter(a=>a.pre&&appPaid(a)&&(a.status||"待審核")==="待審核").length;
-  const tog=`<div class="seg seg3" style="margin-bottom:6px"><button type="button" data-vfmode="app" class="${AUTHF.mode!=="pre"?"on o":""}">用已核准的申請（${apps.length}）</button><button type="button" data-vfmode="pre" class="${AUTHF.mode==="pre"?"on o":""}">先支出，之後補審核</button></div>${npre?` <span class="mut" style="font-size:12.5px">先支出待審核 ${npre} 筆 <button class="btn sm" type="button" data-goauth="1">查看</button></span>`:""}`;
+  const tog=`<div class="seg seg3" style="margin-bottom:6px"><button type="button" data-vfmode="pre" class="${AUTHF.mode==="pre"?"on o":""}">先支出，再請款審核</button><button type="button" data-vfmode="app" class="${AUTHF.mode!=="pre"?"on o":""}">用事前核准的申請（${apps.length}）</button></div>${npre?` <span class="mut" style="font-size:12.5px">先支出待審核 ${npre} 筆 <button class="btn sm" type="button" data-goauth="1">查看</button></span>`:""}`;
   if(AUTHF.mode==="pre"){
     const req=$("vf-req").value;
-    if(!req||req==="__new"||req==="__manage"){box.innerHTML=tog+`<div class="ar"><span class="mut">先選請款人，再選這筆要用哪筆預算。送出後會直接從金庫支出，並自動建立一筆「待審核」的申請給直屬上一級審核。</span></div>`;return}
+    if(!req||req==="__new"||req==="__manage"){box.innerHTML=tog+`<div class="ar"><span class="mut">先選請款人，再選這筆要用哪筆預算。按「新增紀錄」會直接從金庫支出，同時自動建立一筆「待審核」的請款申請給直屬上一級審核，不用等核准。</span></div>`;return}
     const U=authUse(m),H=authHolders(req),all=[...H.own,...H.sup];
     if(!all.length){box.innerHTML=tog+`<div class="ar"><span class="ng">${esc(req)} 沒有設定職位，無法使用預算。</span>請到「授權預算／請款申請」頁的預算設定設定職位。</div>`;return}
     if(!all.some(([n,r])=>akey(n,r)===AUTHF.hk))Object.assign(AUTHF,{hk:akey(...all[0]),picks:[]});
@@ -3962,11 +3962,11 @@ function renderAuthBox(){
     const [hn,hr]=asplit(AUTHF.hk),P=authPlan(hn,hr,amt,m,AUTHF.picks,U,req),ap=appApprovers({req,hk:AUTHF.hk});
     box.innerHTML=tog+`<div class="ar"><b>使用哪筆預算</b><select class="in" id="vf-h">${H.own.length?`<optgroup label="${esc(req)} 自己的預算">${H.own.map(opt).join("")}</optgroup>`:""}${H.sup.length?`<optgroup label="上級授權">${H.sup.map(opt).join("")}</optgroup>`:""}</select>${planStatus(P,amt,"，支出後立即扣預算")}</div>
       ${planHTML(P,amt,m,U,"data-vfp")}
-      <div class="ar mut">送出後自動建立待審核申請，審核人：${esc(ap.label)}　${ap.people.map(esc).join("、")}。核准後就完成請款；若駁回，系統會標示「已先支出・已駁回」，需追回款項或另行處理。</div>
+      <div class="ar mut">支出後自動建立待審核的請款申請，審核人：${esc(ap.label)}　${ap.people.map(esc).join("、")}。核准後就完成請款；若駁回，系統會標示「已先支出・已駁回」，需追回款項或另行處理。</div>
       ${capHTML({date,branch:$("vf-br")?$("vf-br").value:(pByName(req)||{}).branch||cfg.homeBranch,cat:$("vf-cat").value,pj:AUTHF.pj},amt,"","vf-pj")}`;
     return}
   if(!apps.some(a=>a.id===AUTHF.app))AUTHF.app="";
-  if(!apps.length){box.innerHTML=tog+`<div class="ar"><span class="ng">沒有已核准、待請款的申請。</span>請先到「授權預算／請款申請」頁送出申請並由直屬上一級核准；需要先付錢的話，切到「先支出，之後補審核」。<button class="btn sm" type="button" data-goauth="1">前往申請</button></div>`;return}
+  if(!apps.length){box.innerHTML=tog+`<div class="ar"><span class="ng">沒有事前核准、待請款的申請。</span>一般支出請切回「先支出，再請款審核」；大額或事先規劃的支出，可先到「授權預算／請款申請」頁事前申請。<button class="btn sm" type="button" data-goauth="1">前往申請</button></div>`;return}
   const sel=`<select class="in" id="vf-app"><option value="">選擇已核准的申請…</option>${apps.map(a=>`<option value="${a.id}"${a.id===AUTHF.app?" selected":""}>${appNo(a)}｜${esc(a.req)}｜${esc(a.cat||"")}${a.desc?"・"+esc(a.desc):""}｜${fmt(num(a.amt))}（${esc(a.approver||"")} 核准）</option>`).join("")}</select>`;
   const a=apps.find(x=>x.id===AUTHF.app);
   if(!a){box.innerHTML=tog+`<div class="ar"><b>核准的申請</b>${sel}<span class="mut">選擇後會帶入請款人、類別、項目與金額</span></div>`;return}
@@ -4137,7 +4137,8 @@ function renderAuthSet(m){
     <td style="text-align:left">${rankPick(r.p,"data-ark")}</td></tr>`).join("")||`<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px">還沒有人設定職位。勾「顯示全部人員」後設定職位。</td></tr>`}</tbody>`;
   $("va-ranks").value=R0.join(" > ");
   $("va-note").innerHTML=`同一人可以兼任多個職位（「職位設定」可複選），每個職位各自一筆預算、分開計算。每月預算、單筆上限改過後，從 ${m.replace("-"," 年 ")} 月起沿用到之後的月份，直到下次再改（之前的月份不受影響）。每月預算留白＝0（最上層職位 ${esc(R0[0])} 留白＝不限）；單筆上限留白＝不限。<br>
-    流程：① 在上方「新增請款申請」選請款人 → 選使用哪筆預算 → 填金額；超過剩餘預算或單筆上限的部分，必須向該職位的直屬上一級借（層層往上）才能送出。② 由直屬上一級核准。③ 到零用金庫「請款」選這筆已核准的申請，請款完成後才扣預算，並列入預算統計。`;
+    流程（先支出，再請款）：① 在零用金庫「請款／支出」選請款人 → 選使用哪筆預算 → 填金額，按「新增紀錄」直接從金庫支出並扣預算；超過剩餘預算或單筆上限的部分，必須向該職位的直屬上一級借（層層往上）才能支出。② 系統同時自動建立一筆「待審核」的請款申請。③ 直屬上一級在上方「申請清單與審核」核准就完成請款；駁回會標示「先支出・已駁回」，需追回款項或另行處理。<br>
+    大額或事先規劃的支出也可以在下方「事前申請」先送審，核准後再到零用金庫選「用事前核准的申請」支出。`;
 }
 $("au-month").addEventListener("change",()=>{renderApBox();renderAuthPage()});
 $("va-all").addEventListener("change",()=>renderAuthSet(authM()));
@@ -4234,7 +4235,7 @@ $("v-form").addEventListener("click",e=>{
     if(P.short){toast("授權額度不足："+P.err);renderAuthBox();return}
     rec.appId=a.id;rec.auth=P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take}));
     rec.cat=a.cat||rec.cat;if(a.branch)rec.branch=a.branch;if(a.pj)rec.pj=a.pj}
-  AUTHF={app:"",mode:AUTHF.mode,hk:"",picks:[],pj:""};
+  AUTHF={app:"",mode:"pre",hk:"",picks:[],pj:""};   // 每筆記錄完回到預設「先支出，再請款審核」
   vault.push(rec);saveVault();$("v-month").value=rec.date.slice(0,7);renderVaultForm();renderVault();
   const {bal}=vaultCalc();toast(`已記錄，金庫餘額 ${fmt(bal)}`);
 });
