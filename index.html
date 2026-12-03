@@ -4656,9 +4656,9 @@ function finPrintHTML(){const P=finParts();return `<div class="fin finpr"><h1 cl
 const prFoot=t=>`<div class="pr" style="width:auto"><div class="sign" style="margin-top:8mm"><div>製表</div><div>店長覆核</div><div>主管簽核</div></div><div class="foot"><span>竹科華人營運管理系統 · ${t}</span><span>列印時間 ${new Date().toLocaleString("zh-TW",{hour12:false})}</span></div></div>`;
 $("r-print").addEventListener("click",()=>{flush();preparePrintHTML(finPrintHTML(),false);setTimeout(()=>window.print(),60)});
 $("r-csv").addEventListener("click",()=>{const {TX}=allData();const p=ymOf(FR.y,FR.m),cur=PL(TX,p,FR.b),prev=PL(TX,prevYM(p),FR.b);
-  download(`損益表_${p}_${FR.b||"全部館別"}.csv`,"﻿"+plRowsCSV([["會計科目","本月","上月"]],[cur,prev]),"text/csv")});
-function plRowsCSV(head,cols){const rows=head.slice();
-  PL_ROWS.forEach(r=>{if(r[0]==="sec"){const n=r[1];rows.push([`${SEC[n].code} ${SEC[n].no}、${secName(n)}`,...cols.map(c=>Math.round(secTot(c,n)))]);if(PLV.lv==="sub")secKeys(n,cols).forEach(i=>{if(!PLV.zero&&!cols.some(c=>c.L[n][i]))return;rows.push([`  ${CODE[n+"|"+i]||""} ${i}`,...cols.map(c=>Math.round(c.L[n][i]||0))])})}
+  download(`損益表_${p}_${FR.b||"全部館別"}.csv`,"﻿"+plRowsCSV([],[cur],true),"text/csv")});
+function plRowsCSV(head,cols,all){const rows=head.slice();   // all＝true：固定列出所有明細科目（含 0），不受畫面「大項／明細、顯示 0」影響，科目欄不縮排（月度匯出用，2026-12-03）
+  PL_ROWS.forEach(r=>{if(r[0]==="sec"){const n=r[1];rows.push([`${SEC[n].code} ${SEC[n].no}、${secName(n)}`,...cols.map(c=>Math.round(secTot(c,n)))]);if(all||PLV.lv==="sub")secKeys(n,cols).forEach(i=>{if(!all&&!PLV.zero&&!cols.some(c=>c.L[n][i]))return;const cd=CODE[n+"|"+i]||"";rows.push([all?(cd?cd+" "+i:i):`  ${cd} ${i}`,...cols.map(c=>Math.round(c.L[n][i]||0))])})}
     else rows.push([r[1],...cols.map(c=>Math.round(c[r[2]]))])});
   rows.push(["毛利率",...cols.map(c=>fpct(c.gm))]);rows.push(["營業利益率",...cols.map(c=>fpct(c.om))]);rows.push(["淨利率",...cols.map(c=>fpct(c.nm))]);
   return rows.map(r=>r.map(csvq).join(",")).join("\r\n")}
@@ -5146,8 +5146,9 @@ function renderMPL(){const P=mplParts();$("mp-title").innerHTML=P.title;
   if(P.empty){$("mp-body").innerHTML=`<div class="empty-state"><p>${ymLabel(P.p)}沒有損益資料。可以用上方 ◀ ▶ 切換月份。</p></div>`;return}
   $("mp-body").innerHTML=P.kpis+(P.chk?`<div style="height:14px"></div>`+P.chk:"")+`<div style="height:14px"></div>`+P.pl+P.rat}
 ["mp-year","mp-month","mp-branch"].forEach(id=>$(id).addEventListener("change",()=>{FR.y=+$("mp-year").value;FR.m=+$("mp-month").value;FR.b=$("mp-branch").value;renderMPL()}));
-$("mp-csv").addEventListener("click",()=>{const P=mplParts();if(P.empty){toast("這個月沒有資料");return}
-  download(`月度損益表_${P.p}_${FR.b||"全部館別"}.csv`,"﻿"+plRowsCSV([["會計科目","本月","上月","本年累計"]],[P.cur,P.prev,P.ytd]),"text/csv")});
+$("mp-csv").addEventListener("click",()=>{   // 2026-12-03：只有「會計科目、本月」兩欄、不含標題列（財務總覽 r-csv 同）
+const P=mplParts();if(P.empty){toast("這個月沒有資料");return}
+  download(`月度損益表_${P.p}_${FR.b||"全部館別"}.csv`,"﻿"+plRowsCSV([],[P.cur],true),"text/csv")});
 $("mp-print").addEventListener("click",()=>{flush();const P=mplParts();if(P.empty)return;preparePrintHTML(`<div class="fin finpr"><h1 class="period-title">${P.title}</h1>${P.kpis}<div style="height:8px"></div>${P.chk}${P.chk?'<div style="height:8px"></div>':""}${P.pl}<div style="height:8px"></div>${P.rat}${prFoot("月度損益表")}</div>`,false);setTimeout(()=>window.print(),60)});
 
 /* ---------- 共用操作：層級切換、月份前後、明細 ---------- */
