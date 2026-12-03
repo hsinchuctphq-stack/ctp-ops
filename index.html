@@ -3687,7 +3687,7 @@ function renderOps(){
       return `<tr><td>${l.toLocaleString("en-US")}</td>${TA.map(x=>{const c=x.lvT[l];if(!c)return `<td class="r" style="color:var(--mut)">—</td>`;return `<td class="r" style="background:rgba(57,135,229,${(0.08+0.6*c.heads/(lvMax||1)).toFixed(2)})" title="${l.toLocaleString("en-US")}：${c.sess} 場 ${fmt(c.heads)} 人次，平均 ${f1(c.heads/c.sess)}">${fmt(c.heads)}</td>`}).join("")}<td class="r"><b>${fmt(tot)}</b></td><td class="r">${f1(ss?tot/ss:null)}</td></tr>`}).join("")}
     <tr><td>MTT 合計</td>${TA.map(x=>`<td class="r">${x.M.heads?fmt(x.M.heads):"—"}</td>`).join("")}<td class="r"><b>${fmt(TA.reduce((a,x)=>a+x.M.heads,0))}</b></td><td class="r">${f1(TA.reduce((a,x)=>a+x.M.sess,0)?TA.reduce((a,x)=>a+x.M.heads,0)/TA.reduce((a,x)=>a+x.M.sess,0):null)}</td></tr></table>`;
   // 各項支出編列
-  const {TX}=allData(),get=plMemo(TX),cur=sumPL(ms.map(x=>get(x,""))),prv=sumPL(pms.map(x=>get(x,""))),bud=cfg.expBudget||{},showAll=!!cfg.expShowAll,nM=ms.length;
+  const {TX}=allData(),get=plMemo(TX),cur=sumPL(ms.map(x=>get(x,""))),prv=sumPL(pms.map(x=>get(x,""))),bud=expBud(),showAll=!!cfg.expShowAll,nM=ms.length;
   let eRows="",gB=0,gA=0,gP=0,gAb=0;   // 差異與使用率只比對有填預算的科目（xAb）
   ["直接營運成本","固定營業費用","其他營運費用"].forEach(sec=>{let sA=0,sP=0,sB=0,sAb=0,body="";
     secKeys(sec,[cur,prv]).forEach(it=>{const a=cur.L[sec][it]||0,o=prv.L[sec][it]||0,k=sec+"|"+it,mb=num(bud[k]),b=mb*nM;sA+=a;sP+=o;sB+=b;if(b)sAb+=a;
@@ -4262,9 +4262,9 @@ $("v-csv").addEventListener("click",()=>{
 const COA=[
   {key:"rev",  no:"一",code:"4000",name:"營業收入",      std:"營業收入",         dir:"in", items:[["4110","TLT 限時錦標賽服務費"],["4120","MTT 一般錦標賽服務費"],["4130","入會費"],["4190","其他營業收入"]]},
   {key:"disc", no:"二",code:"4500",name:"優惠與折讓",    std:"營業收入減項",     dir:"out",items:[["4510","賽事優惠"],["4520","活動票券"],["4530","公關票券"],["4590","其他優惠"]]},
-  {key:"cogs", no:"四",code:"5000",name:"直接營運成本",  std:"營業成本",         dir:"out",items:[["5110","玩家餐點"],["5120","活動成本"],["5130","非常態人事"],["5140","玩家獎勵"],["5150","獎盃（獎池支付）"],["5190","其他直接成本"]]},
-  {key:"fixed",no:"六",code:"6100",name:"固定營業費用",  std:"營業費用－固定",   dir:"out",items:[["6110","正職薪資"],["6120","PT 薪資"],["6125","獎金"],["6130","勞健保"],["6140","租金"],["6150","管理費"],["6160","水電"],["6170","電信"],["6180","系統費"],["6185","稅捐"],["6190","總會上繳"],["6195","其他固定支出"]]},
-  {key:"opex", no:"七",code:"6200",name:"其他營運費用",  std:"營業費用－變動",   dir:"out",items:[["6210","行銷"],["6220","活動"],["6230","耗材"],["6240","設備"],["6250","維修"],["6260","員工福利"],["6290","其他"]]},
+  {key:"cogs", no:"四",code:"5000",name:"直接營運成本",  std:"營業成本",         dir:"out",items:[["5110","玩家餐點"],["5120","活動成本"],["5130","非常態人事"],["5140","未過保底支付額"],["5150","獎盃（獎池支付）"],["5190","其他直接成本"]]},
+  {key:"fixed",no:"六",code:"6100",name:"固定營業費用",disp:"固定營運成本",  std:"營業費用－固定",   dir:"out",items:[["6140","租金"],["6185","稅金"],["6131","二代健保"],["6150","管理費"],["6145","車位租金"],["6161","電費"],["6162","水費"],["6170","電信費"],["6160","水電（未分）"],["6130","勞健保"],["6110","正職薪資"],["6120","PT 薪資"],["6125","獎金"],["6126","員工福利"],["6180","系統費"],["6195","其他固定支出"]]},   // 2026-12-03 依「房租／水電與電信費／勞健保／人事薪資」順序平鋪
+  {key:"opex", no:"七",code:"6200",name:"其他營運費用",disp:"變動營運成本",  std:"營業費用－變動",   dir:"out",items:[["6220","活動支出"],["6210","行銷支出"],["6230","耗材"],["6240","器材費用"],["6250","場館維修費用"],["6290","其他雜支"]]},   // 2026-12-03：耗材＝日常消耗品；設備分器材費用、場館維修費用；總會上繳併入其他雜支
   {key:"nonop",no:"九",code:"7000",name:"業外收入／支出",std:"營業外收入及支出", dir:"both",items:[["7110","貼咖盈虧"],["7120","現金短溢"],["7130","利息收支"],["7140","對帳調整"],["7180","業外收入"],["7190","業外支出"]]},
   {key:"tax",  no:"十一",code:"8000",name:"所得稅費用",  std:"所得稅費用",       dir:"out",items:[["8110","營利事業所得稅"]]},
   {key:"capex",no:"",code:"1500",name:"資產購置",        std:"不動產及設備（資本支出，不列損益）",dir:"out",items:[["1510","生財器具"],["1520","裝潢工程"],["1590","其他資產"]],bs:true},
@@ -4314,12 +4314,12 @@ const isHist=date=>!!cfg.histMonths[date.slice(0,7)]&&!!(HIST.months||{})[date.s
 const isLocked=p=>!!(CLOSE[p]&&CLOSE[p].locked);
 
 /* ---------- 資料彙整 ---------- */
-const VAULT_MAP={"獎盃支出":["直接營運成本","獎盃（獎池支付）"],"日常消耗品支出":["其他營運費用","耗材"],"清潔耗材支出":["其他營運費用","耗材"],"電信費":["固定營業費用","電信"],"水電費":["固定營業費用","水電"],"勞健保":["固定營業費用","勞健保"],"系統費用":["固定營業費用","系統費"],"器材費用":["其他營運費用","設備"],"員工聚餐":["其他營運費用","員工福利"],"行銷支出":["其他營運費用","行銷"],"美編文宣支出":["其他營運費用","行銷"],"非常態人事支出":["直接營運成本","非常態人事"],"福利社":["其他營運費用","員工福利"],"場館設備維修":["其他營運費用","維修"],"活動支出":["其他營運費用","活動"],"其他":["其他營運費用","其他"],
+const VAULT_MAP={"獎盃支出":["直接營運成本","獎盃（獎池支付）"],"日常消耗品支出":["其他營運費用","耗材"],"清潔耗材支出":["其他營運費用","耗材"],"電信費":["固定營業費用","電信費"],"水電費":["固定營業費用","水電（未分）"],"勞健保":["固定營業費用","勞健保"],"系統費用":["固定營業費用","系統費"],"器材費用":["其他營運費用","器材費用"],"員工聚餐":["固定營業費用","員工福利"],"行銷支出":["其他營運費用","行銷支出"],"美編文宣支出":["其他營運費用","行銷支出"],"非常態人事支出":["直接營運成本","非常態人事"],"福利社":["固定營業費用","員工福利"],"場館設備維修":["其他營運費用","場館維修費用"],"活動支出":["其他營運費用","活動支出"],"其他":["其他營運費用","其他雜支"],
   // 2026-12 起的固定分類（VCAT_TREE）
   "日常消耗品｜小水":["其他營運費用","耗材"],"日常消耗品｜高額水":["其他營運費用","耗材"],"日常消耗品｜牛奶":["其他營運費用","耗材"],"日常消耗品｜文具":["其他營運費用","耗材"],"日常消耗品｜藥品":["其他營運費用","耗材"],"日常消耗品｜衛生紙／垃圾袋／清潔用品":["其他營運費用","耗材"],"日常消耗品｜地墊／芳香劑":["其他營運費用","耗材"],
-  "固定費用｜電信費":["固定營業費用","電信"],"固定費用｜租金":["固定營業費用","租金"],"固定費用｜管理費":["固定營業費用","管理費"],"固定費用｜二代健保":["固定營業費用","勞健保"],"固定費用｜稅金":["固定營業費用","稅捐"],"固定費用｜車位租金":["固定營業費用","租金"],
+  "固定費用｜電信費":["固定營業費用","電信費"],"固定費用｜租金":["固定營業費用","租金"],"固定費用｜管理費":["固定營業費用","管理費"],"固定費用｜二代健保":["固定營業費用","二代健保"],"固定費用｜稅金":["固定營業費用","稅金"],"固定費用｜車位租金":["固定營業費用","車位租金"],
   "固定費用｜租金／管理費／二代健保／稅金／車位租金":["固定營業費用","租金"],   // 2026-12-01 早期版本的合併類別，保留給已存的紀錄
- "固定費用｜水電費":["固定營業費用","水電"],"其他雜支":["其他營運費用","其他"]};
+ "固定費用｜水電費":["固定營業費用","水電（未分）"],"其他雜支":["其他營運費用","其他雜支"]};
 let CACHE=null;
 const durOf=buy=>{const r=cfg.tlt.find(x=>num(x.buy)===num(buy));return r?num(r.dur):0};
 function derive(){
@@ -4344,7 +4344,7 @@ function derive(){
     mk(date,src,"out","優惠與折讓","公關票券","日報公關票券／優惠券",s.pr);
     mk(date,src,"out","優惠與折讓","其他優惠","舊帶新紅包",R.E.ref);
     mk(date,src,"out","直接營運成本","活動成本","日報 HHJP 活動票券",s.jp);
-    mk(date,src,"out","直接營運成本","玩家獎勵","保底補足／MTT 進位",s.reward);
+    mk(date,src,"out","直接營運成本","未過保底支付額","保底補足／MTT 進位",s.reward);
     mk(date,src,"in","直接營運成本","獎盃（獎池支付）","MTT 獎盃由獎池補上",s.tro);
     mk(date,src,"out","直接營運成本","玩家餐點","限時餐點",R.E.meal);
     (d.support||[]).forEach((r,i)=>mk(date,src,"out","直接營運成本","非常態人事",`人力支援 ${r.who||""}${r.shift?"（"+r.shift+"班）":""}`+((d.support||[]).length>1?` #${i+1}`:""),num(r.amt)));
@@ -4354,16 +4354,24 @@ function derive(){
     if(R.hasCount)mk(date,src,"in","業外收入／支出","現金短溢","日報錯帳（實點−應有）",R.err);
     extra.push({date,petty:R.E.petty,crNew:R.crNew,crBack:R.crBack,jp:R.jpFee,poolUse:s.pool,tkv:s.tkv});
   });
-  vault.filter(e=>e.kind==="out"&&!isHist(e.date)).forEach(e=>{const [l1,l2]=VAULT_MAP[e.cat]||["其他營運費用","其他"];
+  vault.filter(e=>e.kind==="out"&&!isHist(e.date)).forEach(e=>{const [l1,l2]=VAULT_MAP[e.cat]||["其他營運費用","其他雜支"];
     mk(e.date,"vault:"+e.id,"out",l1,l2,e.desc||e.cat||"零用金請款",num(e.amt),{pay:"零用金",note:`零用金庫 ${e.cat||""}${e.req?" · 請款人 "+e.req:""}`})});
   // 歷史月結資料
   const htx=[];Object.entries(HIST.months||{}).forEach(([m,v])=>{if(!cfg.histMonths[m])return;(v.tx||[]).forEach((t,i)=>htx.push(Object.assign({},t,{id:`hist:${m}|${i}`,branch:t.branch||br,src:"hist",derived:true,hist:true})))});
   return {tx,ev,extra,htx};
 }
+/* 2026-12-03 損益科目重整：舊科目 → 新科目（只在彙整與讀預算時換算，原始資料不改） */
+const PL_ALIAS={"直接營運成本|玩家獎勵":["直接營運成本","未過保底支付額"],
+  "固定營業費用|稅捐":["固定營業費用","稅金"],"固定營業費用|水電":["固定營業費用","水電（未分）"],"固定營業費用|電信":["固定營業費用","電信費"],"固定營業費用|總會上繳":["其他營運費用","其他雜支"],
+  "其他營運費用|員工福利":["固定營業費用","員工福利"],"其他營運費用|行銷":["其他營運費用","行銷支出"],"其他營運費用|活動":["其他營運費用","活動支出"],
+  "其他營運費用|設備":["其他營運費用","器材費用"],"其他營運費用|維修":["其他營運費用","場館維修費用"],"其他營運費用|其他":["其他營運費用","其他雜支"]};
+const plNorm=t=>{if(t.exp&&typeof EXPMAP!=="undefined"&&EXPMAP[t.exp]){const m=EXPMAP[t.exp];if(m[0]!==t.l1||m[1]!==t.l2)return Object.assign({},t,{l1:m[0],l2:m[1]})}   // 各項支出填寫的紀錄依目前 EXPMAP 重新對應（二代健保、車位租金、水費、電費可分開）
+  const a=PL_ALIAS[t.l1+"|"+t.l2];return a?Object.assign({},t,{l1:a[0],l2:a[1]}):t};
+function expBud(){const B=cfg.expBudget||{},o={};Object.keys(B).forEach(k=>{const a=PL_ALIAS[k];if(a&&!((a[0]+"|"+a[1]) in B))o[a[0]+"|"+a[1]]=B[k];else if(!a)o[k]=B[k]});return o}
 function allData(){
   if(CACHE&&CACHE.v===DATAV)return CACHE;   // 資料沒變就沿用上次的彙整結果
   const D2=derive();
-  const TX=TXm.map(t=>Object.assign({src:t.source==="demo"?"demo":"manual"},t)).concat(D2.tx,D2.htx);
+  const TX=TXm.map(t=>Object.assign({src:t.source==="demo"?"demo":"manual"},t)).concat(D2.tx,D2.htx).map(plNorm);   // 2026-12-03 科目改名／搬移：舊資料只在彙整時換成新科目，原始資料不改（見 PL_ALIAS）
   CACHE={TX,EV:EVm.concat(D2.ev),extra:D2.extra,v:DATAV};return CACHE;
 }
 
@@ -4378,7 +4386,8 @@ function PL(TX,period,branch){
   return {L,n,rev,disc,net,cogs,gp,fixed,opex,op,nonop,pbt,tax,ni,capex,svc,totalExp:cogs+fixed+opex+nonopOut+tax,gm:pctOf(gp,net),om:pctOf(op,net),nm:pctOf(ni,net)};
 }
 const PL_ROWS=[["sec","營業收入"],["sec","優惠與折讓"],["calc","三、營業收入淨額（實際營業收入）","net","__net"],["sec","直接營運成本"],["calc","五、營業毛利","gp","__gp"],["sec","固定營業費用"],["sec","其他營運費用"],["calc","八、營業利益","op"],["sec","業外收入／支出"],["final","十、本期淨利","ni"]];
-const secLabel=n=>`${SEC[n].no}、${n}${SEC[n].std!==n?`<span class="std">${SEC[n].std}</span>`:""}`;
+const secName=n=>(SEC[n]&&SEC[n].disp)||n;
+const secLabel=n=>`${SEC[n].no}、${secName(n)}${SEC[n].std!==n?`<span class="std">${SEC[n].std}</span>`:""}`;
 
 /* ---------- 資金流動（現金基礎） ---------- */
 function movements(TX,extra){
@@ -4538,12 +4547,12 @@ const EXPC=[
   ["系統費用",[]],
   ["其他雜支",[]]];
 const EXPMAP={   // 對應損益表科目（空白小項 → 大項本身）
-  "人事|":["固定營業費用","正職薪資"],"人事|當月薪資":["固定營業費用","正職薪資"],"人事|支援薪資":["直接營運成本","非常態人事"],"人事|員工聚餐":["其他營運費用","員工福利"],"人事|獎金":["固定營業費用","獎金"],
-  "行銷支出|":["其他營運費用","行銷"],"行銷支出|活動":["其他營運費用","活動"],"行銷支出|影片":["其他營運費用","行銷"],"行銷支出|公關":["其他營運費用","行銷"],
-  "固定支出|":["固定營業費用","其他固定支出"],"固定支出|租金":["固定營業費用","租金"],"固定支出|稅金":["固定營業費用","稅捐"],"固定支出|二代健保":["固定營業費用","勞健保"],"固定支出|管理費":["固定營業費用","管理費"],
-  "固定支出|車位租金":["固定營業費用","租金"],"固定支出|水費":["固定營業費用","水電"],"固定支出|電費":["固定營業費用","水電"],"固定支出|電信費":["固定營業費用","電信"],
-  "日常消耗品|":["其他營運費用","耗材"],"器材添購|":["其他營運費用","設備"],"器材添購|器材添購":["其他營運費用","設備"],"器材添購|場館維修":["其他營運費用","維修"],
-  "系統費用|":["固定營業費用","系統費"],"其他雜支|":["其他營運費用","其他"]};
+  "人事|":["固定營業費用","正職薪資"],"人事|當月薪資":["固定營業費用","正職薪資"],"人事|支援薪資":["直接營運成本","非常態人事"],"人事|員工聚餐":["固定營業費用","員工福利"],"人事|獎金":["固定營業費用","獎金"],
+  "行銷支出|":["其他營運費用","行銷支出"],"行銷支出|活動":["其他營運費用","活動支出"],"行銷支出|影片":["其他營運費用","行銷支出"],"行銷支出|公關":["其他營運費用","行銷支出"],
+  "固定支出|":["固定營業費用","其他固定支出"],"固定支出|租金":["固定營業費用","租金"],"固定支出|稅金":["固定營業費用","稅金"],"固定支出|二代健保":["固定營業費用","二代健保"],"固定支出|管理費":["固定營業費用","管理費"],
+  "固定支出|車位租金":["固定營業費用","車位租金"],"固定支出|水費":["固定營業費用","水費"],"固定支出|電費":["固定營業費用","電費"],"固定支出|電信費":["固定營業費用","電信費"],
+  "日常消耗品|":["其他營運費用","耗材"],"器材添購|":["其他營運費用","器材費用"],"器材添購|器材添購":["其他營運費用","器材費用"],"器材添購|場館維修":["其他營運費用","場館維修費用"],
+  "系統費用|":["固定營業費用","系統費"],"其他雜支|":["其他營運費用","其他雜支"]};
 let EXB=null;   // 填寫的館別
 const expTx=(p,b,k)=>TXm.filter(t=>t.exp===k&&t.period===p&&(t.branch||cfg.homeBranch)===b);
 function expInHTML(p){
@@ -4559,10 +4568,11 @@ function expInHTML(p){
     <p class="note">小項可不分，直接填在大項的「未分小項」。這裡的金額會記在「交易資料」（${ymLabel(p)}，付款日期預設月底，可到交易資料修改）。零用金庫、日報已記的支出會自動入帳，不用在這裡重複填。</p></div>`}
 /* ---------- 支出結構：依「各項支出填寫」的大項分組（直接營運成本另成一組）；金額＝填寫的金額＋零用金庫、日報、交易資料已入帳的同科目費用 ---------- */
 const EXG=[["直接營運成本","#257de0"],["人事","#f47230"],["行銷支出","#00b894"],["固定支出","#f2a600"],["日常消耗品","#ee7fac"],["器材添購","#008a17"],["系統費用","#6a4ce2"],["其他雜支","#9aa1ad"]];
-const EXREV={"固定營業費用|正職薪資":["人事","當月薪資"],"固定營業費用|PT 薪資":["人事","PT 薪資"],"固定營業費用|獎金":["人事","獎金"],"其他營運費用|員工福利":["人事","員工聚餐"],"直接營運成本|非常態人事":["人事","支援薪資"],
-  "其他營運費用|行銷":["行銷支出","行銷"],"其他營運費用|活動":["行銷支出","活動"],
-  "固定營業費用|租金":["固定支出","租金"],"固定營業費用|稅捐":["固定支出","稅金"],"固定營業費用|勞健保":["固定支出","勞健保"],"固定營業費用|管理費":["固定支出","管理費"],"固定營業費用|水電":["固定支出","水電"],"固定營業費用|電信":["固定支出","電信費"],"固定營業費用|總會上繳":["固定支出","總會上繳"],"固定營業費用|其他固定支出":["固定支出","其他"],
-  "固定營業費用|系統費":["系統費用",""],"其他營運費用|耗材":["日常消耗品",""],"其他營運費用|設備":["器材添購","器材添購"],"其他營運費用|維修":["器材添購","場館維修"],"其他營運費用|其他":["其他雜支",""]};
+const EXREV={"固定營業費用|正職薪資":["人事","當月薪資"],"固定營業費用|PT 薪資":["人事","PT 薪資"],"固定營業費用|獎金":["人事","獎金"],"固定營業費用|員工福利":["人事","員工聚餐"],"直接營運成本|非常態人事":["人事","支援薪資"],
+  "其他營運費用|行銷支出":["行銷支出","行銷"],"其他營運費用|活動支出":["行銷支出","活動"],
+  "固定營業費用|租金":["固定支出","租金"],"固定營業費用|稅金":["固定支出","稅金"],"固定營業費用|二代健保":["固定支出","二代健保"],"固定營業費用|勞健保":["固定支出","勞健保"],"固定營業費用|管理費":["固定支出","管理費"],"固定營業費用|車位租金":["固定支出","車位租金"],
+  "固定營業費用|電費":["固定支出","電費"],"固定營業費用|水費":["固定支出","水費"],"固定營業費用|水電（未分）":["固定支出","水電"],"固定營業費用|電信費":["固定支出","電信費"],"固定營業費用|其他固定支出":["固定支出","其他"],
+  "固定營業費用|系統費":["系統費用",""],"其他營運費用|耗材":["日常消耗品",""],"其他營運費用|器材費用":["器材添購","器材添購"],"其他營運費用|場館維修費用":["器材添購","場館維修"],"其他營運費用|其他雜支":["其他雜支",""]};
 function expPieHTML(p){const b=FR.b,cur=PL(allData().TX,p,b);const G={};EXG.forEach(([g])=>G[g]={});
   const add=(g,x,v)=>{if(!G[g])g="其他雜支";G[g][x]=(G[g][x]||0)+v};const used={};
   TXm.filter(t=>t.exp&&t.period===p&&inBranch(t,b)).forEach(t=>{const [g,x]=t.exp.split("|");const v=signed(t);add(g,x,v);used[t.l1+"|"+t.l2]=(used[t.l1+"|"+t.l2]||0)+v});
@@ -4636,7 +4646,7 @@ $("r-print").addEventListener("click",()=>{flush();preparePrintHTML(finPrintHTML
 $("r-csv").addEventListener("click",()=>{const {TX}=allData();const p=ymOf(FR.y,FR.m),cur=PL(TX,p,FR.b),prev=PL(TX,prevYM(p),FR.b);
   download(`損益表_${p}_${FR.b||"全部館別"}.csv`,"﻿"+plRowsCSV([["會計科目","本月","上月"]],[cur,prev]),"text/csv")});
 function plRowsCSV(head,cols){const rows=head.slice();
-  PL_ROWS.forEach(r=>{if(r[0]==="sec"){const n=r[1];rows.push([`${SEC[n].code} ${SEC[n].no}、${n}`,...cols.map(c=>Math.round(secTot(c,n)))]);if(PLV.lv==="sub")secKeys(n,cols).forEach(i=>{if(!PLV.zero&&!cols.some(c=>c.L[n][i]))return;rows.push([`  ${CODE[n+"|"+i]||""} ${i}`,...cols.map(c=>Math.round(c.L[n][i]||0))])})}
+  PL_ROWS.forEach(r=>{if(r[0]==="sec"){const n=r[1];rows.push([`${SEC[n].code} ${SEC[n].no}、${secName(n)}`,...cols.map(c=>Math.round(secTot(c,n)))]);if(PLV.lv==="sub")secKeys(n,cols).forEach(i=>{if(!PLV.zero&&!cols.some(c=>c.L[n][i]))return;rows.push([`  ${CODE[n+"|"+i]||""} ${i}`,...cols.map(c=>Math.round(c.L[n][i]||0))])})}
     else rows.push([r[1],...cols.map(c=>Math.round(c[r[2]]))])});
   rows.push(["毛利率",...cols.map(c=>fpct(c.gm))]);rows.push(["營業利益率",...cols.map(c=>fpct(c.om))]);rows.push(["淨利率",...cols.map(c=>fpct(c.nm))]);
   return rows.map(r=>r.map(csvq).join(",")).join("\r\n")}
@@ -4808,7 +4818,7 @@ document.addEventListener("change",e=>{const t=e.target;if(!t.closest||!t.closes
 /* ---------- 交易資料 ---------- */
 let tDir="out",editId=null,editDerived=false,txBasis="period";
 function fillBranchSel(id,all){$(id).innerHTML=(all?`<option value="">全部館別</option>`:"")+cfg.branches.map(b=>`<option>${esc(b)}</option>`).join("")}
-function fillL2(sel){const s=SEC[$("t-l1").value];$("t-l2").innerHTML=(s?s.items:[]).map(([c,i])=>`<option value="${esc(i)}"${i===sel?" selected":""}>${c} ${esc(i)}</option>`).join("")}
+function fillL2(sel){const al=PL_ALIAS[$("t-l1").value+"|"+sel];if(al&&al[0]===$("t-l1").value)sel=al[1];const s=SEC[$("t-l1").value];$("t-l2").innerHTML=(s?s.items:[]).map(([c,i])=>`<option value="${esc(i)}"${i===sel?" selected":""}>${c} ${esc(i)}</option>`).join("")}
 function setDir(d){tDir=d;document.querySelectorAll("#t-dir button").forEach(b=>b.classList.toggle("on",b.dataset.v===d))}
 function lockForm(lock){["t-date","t-branch","t-amt","t-pay","t-paydate","t-item"].forEach(id=>$(id).disabled=lock);$("t-dir").classList.toggle("ro",lock)}
 function resetTxForm(){editId=null;editDerived=false;lockForm(false);$("tx-form").reset();$("t-date").value=todayISO();$("t-paydate").value=todayISO();$("t-period").value=todayISO().slice(0,7);
@@ -4820,8 +4830,8 @@ function txHint(){const pd=$("t-paydate").value,per=$("t-period").value;let h=""
   else if(per&&pd.slice(0,7)!==per)h=`跨月：現金流算 ${+pd.slice(5,7)} 月，損益算 ${+per.slice(5)} 月`;
   if(isLocked(per)&&!editDerived)h="⚠ 歸屬月份已月結，無法新增或修改";
   $("t-hint").textContent=h}
-function initTx(){fillBranchSel("t-branch");$("t-l1").innerHTML=COA.filter(c=>c.key!=="tax").map(c=>`<option value="${c.name}">${c.code} ${c.name}</option>`).join("");
-  const kb=$("tx-branch").value,kl=$("tx-l1").value;fillBranchSel("tx-branch",true);$("tx-branch").value=kb;$("tx-l1").innerHTML=`<option value="">全部科目</option>`+COA.filter(c=>c.key!=="tax").map(c=>`<option value="${c.name}">${c.code} ${c.name}</option>`).join("");$("tx-l1").value=kl}
+function initTx(){fillBranchSel("t-branch");$("t-l1").innerHTML=COA.filter(c=>c.key!=="tax").map(c=>`<option value="${c.name}">${c.code} ${c.disp||c.name}</option>`).join("");
+  const kb=$("tx-branch").value,kl=$("tx-l1").value;fillBranchSel("tx-branch",true);$("tx-branch").value=kb;$("tx-l1").innerHTML=`<option value="">全部科目</option>`+COA.filter(c=>c.key!=="tax").map(c=>`<option value="${c.name}">${c.code} ${c.disp||c.name}</option>`).join("");$("tx-l1").value=kl}
 $("t-l1").addEventListener("change",()=>{fillL2();const s=SEC[$("t-l1").value];if(s.dir!=="both"&&!editDerived)setDir(s.dir);txHint()});
 $("t-dir").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!editDerived)setDir(b.dataset.v)});
 $("t-date").addEventListener("change",()=>{if(!editId){$("t-period").value=$("t-date").value.slice(0,7);if($("t-paydate").value)$("t-paydate").value=$("t-date").value}txHint()});
@@ -4901,7 +4911,7 @@ function renderFinSettings(){
   $("br-list").innerHTML=cfg.branches.map((b,i)=>`<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1">${esc(b)}${b===cfg.homeBranch?` <span class="chip auto">日報</span>`:""}</span><span style="color:var(--mut);font-size:12px">${TX.filter(t=>t.branch===b).length} 筆交易</span>${cfg.branches.length>1?`<button class="icon-x" data-brdel="${i}" aria-label="刪除">×</button>`:""}</div>`).join("");
   $("br-home").innerHTML=cfg.branches.map(b=>`<option${b===cfg.homeBranch?" selected":""}>${esc(b)}</option>`).join("");
   document.querySelectorAll("[data-th]").forEach(el=>el.value=cfg.th[el.dataset.th]);
-  $("coa-view").innerHTML=COA.map(c=>`<div><span>${c.code}　${c.no?c.no+"、":""}${c.name}</span><div style="font-size:11.5px;color:var(--gold);margin-top:2px">${c.std}</div><div style="font-size:12.5px;color:var(--tx2);margin-top:4px;line-height:1.7">${c.items.map(([k,n])=>`<span style="color:var(--mut)">${k}</span> ${n}`).join("<br>")}</div></div>`).join("");
+  $("coa-view").innerHTML=COA.map(c=>`<div><span>${c.code}　${c.no?c.no+"、":""}${c.disp||c.name}</span><div style="font-size:11.5px;color:var(--gold);margin-top:2px">${c.std}</div><div style="font-size:12.5px;color:var(--tx2);margin-top:4px;line-height:1.7">${c.items.map(([k,n])=>`<span style="color:var(--mut)">${k}</span> ${n}`).join("<br>")}</div></div>`).join("");
   const hm=Object.keys(HIST.months||{}).sort();
   $("hist-list").innerHTML=hm.length?`<table class="lst"><tr><th>月份</th><th class="r">交易筆數</th><th class="r">營業收入淨額</th><th>報表資料來源</th></tr>${hm.map(m=>{const x=PL((HIST.months[m].tx||[]).map(t=>Object.assign({},t)),m,"");const hasDaily=store.days().some(d=>d.startsWith(m));
     return `<tr><td>${ymLabel(m)}</td><td class="r">${HIST.months[m].tx.length}</td><td class="r">${fmt(x.net)}</td><td><div class="seg" style="height:28px"><button type="button" data-hm="${m}|1" class="${cfg.histMonths[m]?"on":""}">歷史月結</button><button type="button" data-hm="${m}|0" class="${cfg.histMonths[m]?"":"on"}">系統日報${hasDaily?"":"（無資料）"}</button></div></td></tr>`}).join("")}</table>
@@ -5061,23 +5071,23 @@ function sumPL(list){const L={};COA.forEach(c=>{L[c.name]={};secKeys(c.name,list
   const o={L};["n","rev","disc","net","cogs","gp","fixed","opex","op","nonop","pbt","tax","ni","capex","svc","totalExp"].forEach(k=>o[k]=list.reduce((a,x)=>a+(x[k]||0),0));
   o.gm=pctOf(o.gp,o.net);o.om=pctOf(o.op,o.net);o.nm=pctOf(o.ni,o.net);return o}
 // 經常性固定費用：與近 3 個有入帳月份的中位數比較，低於一半視為可能未入帳
-const RECUR=["正職薪資","勞健保","租金","管理費","水電","電信","稅捐"];
+const RECUR=["正職薪資","勞健保","租金","管理費","電信費","稅金"];   // 2026-12-03 水電拆成電費／水費後不再檢查（舊資料為「水電（未分）」）
 function missingFixed(get,p,b){const cur=get(p,b);if(!cur.n)return [];const out=[];
   RECUR.forEach(k=>{const h=[];let q=prevYM(p);for(let i=0;i<6&&h.length<3;i++,q=prevYM(q)){const x=get(q,b);const v=x.n?(x.L["固定營業費用"][k]||0):0;if(v>0)h.push(v)}
     if(h.length<2)return;h.sort((a,c)=>a-c);const med=h[Math.floor(h.length/2)];const c=cur.L["固定營業費用"][k]||0;
     if(c<med*.5)out.push({k,c,avg:Math.round(med),est:Math.round(med-c)})});return out}
 function ratios(x,miss=[]){const g=(s,k)=>(x.L[s]||{})[k]||0;const me=ks=>miss.filter(m=>ks.includes(m.k)).reduce((a,m)=>a+m.est,0);const est=miss.reduce((a,m)=>a+m.est,0);
-  const labor=g("固定營業費用","正職薪資")+g("固定營業費用","PT 薪資")+g("固定營業費用","獎金")+g("固定營業費用","勞健保")+g("直接營運成本","非常態人事")+me(["正職薪資","PT 薪資","勞健保"]);
-  const occ=g("固定營業費用","租金")+g("固定營業費用","管理費")+g("固定營業費用","水電")+me(["租金","管理費","水電"]);
+  const labor=g("固定營業費用","正職薪資")+g("固定營業費用","PT 薪資")+g("固定營業費用","獎金")+g("固定營業費用","勞健保")+g("固定營業費用","二代健保")+g("直接營運成本","非常態人事")+me(["正職薪資","PT 薪資","勞健保"]);
+  const occ=g("固定營業費用","租金")+g("固定營業費用","管理費")+g("固定營業費用","車位租金")+g("固定營業費用","電費")+g("固定營業費用","水費")+g("固定營業費用","水電（未分）")+me(["租金","管理費"]);
   const fixedAdj=x.fixed+est;const vr=x.net>0?(x.cogs+x.opex)/x.net:null;const bep=vr!=null&&vr<1?fixedAdj/(1-vr):null;
   return {disc:pctOf(x.disc,x.rev),labor:pctOf(labor,x.net),laborAmt:labor,occ:pctOf(occ,x.net),meal:pctOf(g("直接營運成本","玩家餐點"),x.net),vr:vr==null?null:vr*100,bep,safety:bep!=null&&x.net?pctOf(x.net-bep,x.net):null,fixedAdj}}
 const RATIO_DEF=[
   ["優惠折讓率","disc","優惠與折讓 ÷ 營業收入。越低代表折扣讓利越少"],
-  ["人事成本率","labor","正職＋PT＋獎金＋勞健保＋非常態人事 ÷ 營業收入淨額"],
-  ["占用成本率","occ","租金＋管理費＋水電 ÷ 營業收入淨額"],
+  ["人事成本率","labor","正職＋PT＋獎金＋勞健保＋二代健保＋非常態人事 ÷ 營業收入淨額"],
+  ["占用成本率","occ","租金＋管理費＋車位租金＋水電費 ÷ 營業收入淨額"],
   ["餐點成本率","meal","玩家餐點 ÷ 營業收入淨額"],
-  ["變動成本率","vr","直接營運成本＋其他營運費用 ÷ 營業收入淨額"],
-  ["損益兩平營收淨額","bep","固定營業費用 ÷（1 − 變動成本率）；未入帳的固定費用以預估值計入"],
+  ["變動成本率","vr","直接營運成本＋變動營運成本 ÷ 營業收入淨額"],
+  ["損益兩平營收淨額","bep","固定營運成本 ÷（1 − 變動成本率）；未入帳的固定費用以預估值計入"],
   ["安全邊際率","safety","（營業收入淨額 − 損益兩平）÷ 營業收入淨額。負數代表未達損益兩平"]];
 const fmtR=(k,v)=>v==null||!isFinite(v)?"—":k==="bep"?fmt(v):fpct(v);
 const isCurMonth=p=>p===todayISO().slice(0,7);
