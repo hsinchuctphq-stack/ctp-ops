@@ -4842,11 +4842,11 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-cfpw
 /* ================= 現金流水帳（2026-12-04，仿試算表「現金流量表」） =================
    store「cash」＝[{id,date,kind,amt,cat,desc,note,front,back,reason,by,createdAt}]
    kind：start＝起始金額（帳上餘額從這天起重設）、in＝其他收入、out＝其他現金支出、draw＝NO哥取款、count＝盤點（front 櫃台金庫、back 後方金庫、reason 差額原因）
-   自動帶入：每日營收＝日報實際點收（compute().counted；沒點收時＝本日實得＋大祕寶提撥）−補充零用金（那部分本來就是金庫的錢）；零用金庫「請款」紀錄全部列入支出（補充、盤點是金庫內部移動，不列）。 */
+   自動帶入：每日營收＝日報「實際應有現金」（compute().counted，含錯帳）−大祕寶費用−補充零用金（那部分本來就是金庫的錢）；零用金庫「請款」紀錄全部列入支出（補充、盤點是金庫內部移動，不列）。 */
 let CASH=store.get("cash")||[],CASHK="out";
 const saveCASH=()=>store.set("cash",CASH);
 const CASHKN={out:"現金支出",in:"其他收入",draw:"NO哥取款",count:"盤點",start:"起始金額"};
-function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.round(R.counted-(R.E.petty||0)),est:!R.hasCount,petty:R.E.petty||0}}   // counted：實際點收（錯帳明細模式＝實得＋大祕寶＋錯帳）}
+function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.round(R.counted-(R.jpFee||0)-(R.E.petty||0)),est:false,petty:R.E.petty||0}}   // 2026-12-04 每日營收＝實際應有現金（含錯帳）− 大祕寶費用（大祕寶另外獨立）；補充零用金是金庫原本的錢，扣除}
 function cashEvents(){const ev=[];
   store.days().forEach(x=>{if(isHist(x))return;const r=cashDayRev(x);if(r.amt)ev.push({date:x,o:1,kind:"rev",amt:r.amt,est:r.est,petty:r.petty})});
   vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date))ev.push({date:e.date,o:2,kind:"vault",amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
