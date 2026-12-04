@@ -4872,17 +4872,17 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
   const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat(["其他現金支出"]);
   const form=`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
     <div class="cl-fr"><label class="f"><span>日期</span><input class="in" type="date" id="cl-date" value="${today.startsWith(p)?today:end}"></label>
-    ${k==="count"?`<label class="f"><span>櫃台金庫</span><input class="in n" id="cl-front" inputmode="numeric"></label><label class="f"><span>後方金庫</span><input class="in n" id="cl-back" inputmode="numeric"></label><label class="f" style="flex:1"><span>差額原因</span><input class="in" id="cl-reason" placeholder="例如：換錢"></label>`
+    ${k==="count"||k==="start"?`<label class="f"><span>櫃台金庫</span><input class="in n" id="cl-front" inputmode="numeric"></label><label class="f"><span>後方金庫</span><input class="in n" id="cl-back" inputmode="numeric"></label>${k==="count"?`<label class="f" style="flex:1"><span>差額原因</span><input class="in" id="cl-reason" placeholder="例如：換錢"></label>`:`<label class="f" style="flex:1"><span>說明</span><input class="in" id="cl-desc" placeholder="例如：12/1 開始記帳"></label>`}`
     :`${k==="out"?`<label class="f"><span>支出分類</span><select class="in" id="cl-cat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`:""}
       <label class="f" style="flex:1"><span>${k==="start"?"說明":"項目"}</span><input class="in" id="cl-desc" placeholder="${k==="start"?"例如：12/1 帳上現金":k==="draw"?"用途（可不填）":"例如：千萬賽獎盃"}"></label>
       <label class="f"><span>金額</span><input class="in n" id="cl-amt" inputmode="numeric"></label>
       <label class="f"><span>備註</span><input class="in" id="cl-note"></label>`}
     <button class="btn primary" type="button" id="cl-add">新增</button></div>
-    <p class="note" style="margin:4px 0 0">${{out:"零用金庫的請款會自動列入，不用在這裡重填；這裡只記沒有經過零用金庫的現金支出。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"從這天起，帳上現金以這個金額重新計算（第一次使用、或對帳後重設）。"}[k]}</p></div>`;
+    <p class="note" style="margin:4px 0 0">${{out:"零用金庫的請款會自動列入，不用在這裡重填；這裡只記沒有經過零用金庫的現金支出。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"分別輸入櫃台金庫、後方金庫的金額；從這天起，帳上現金以兩者合計重新計算（第一次使用、或對帳後重設）。"}[k]}</p></div>`;
   $("cl-body").innerHTML=`<div class="panel cl"><div class="ph"><h2>現金流水帳</h2><span class="sub">${ymLabel(p)} · 日報營收算到前一天、零用金庫請款自動帶入；今天以後的日期不列入</span></div>
     ${open==null&&!startM?`<div class="ar"><span class="ng">尚未設定起始金額。</span>請在下方選「起始金額」，輸入開始記帳那天的帳上現金。</div>`:""}
     <div class="cl-sum">
-      <div><span>本月起始金額</span><b>${open==null?"—":fmt(open)}</b></div>
+      <div><span>本月起始金額${startM?` <small>${dd(startM.date)} 設定</small>`:""}</span><b>${open==null?"—":fmt(open)}</b>${startM&&("front" in startM||"back" in startM)?`<em>櫃台 ${fmt(num(startM.front))}｜後方 ${fmt(num(startM.back))}</em>`:""}</div>
       <div class="bk"><span>帳上現金餘額 <small>${end<today?"月底":"今天"}</small></span><b>${bEnd==null?"—":fmt(bEnd)}</b></div>
       <div class="ac"><span>實際餘額 <small>${cnt?dd(cnt.date)+" 盤點":"尚未盤點"}</small></span><b>${act==null?"—":fmt(act)}</b>${cnt?`<em>櫃台 ${fmt(num(cnt.front))}｜後方 ${fmt(num(cnt.back))}</em>`:""}</div>
       <div class="${diff?"df":""}"><span>差額 <small>實際 − 帳上</small></span><b>${diff==null?"—":fmt(diff)}</b>${cnt&&cnt.reason?`<em>原因：${esc(cnt.reason)}</em>`:""}</div>
@@ -4900,7 +4900,8 @@ document.addEventListener("click",e=>{
     CASH.splice(i,1);saveCASH();renderCFS();toast("已刪除");return}
   if(e.target.id!=="cl-add"||!cfAuthed())return;
   const k=CASHK,date=$("cl-date").value||todayISO(),rec={id:uid(),date,kind:k,by:CFU,createdAt:Date.now()};
-  if(k==="count"){if(!$("cl-front").value.trim()&&!$("cl-back").value.trim()){toast("請輸入金庫實點金額");return}rec.front=num($("cl-front").value);rec.back=num($("cl-back").value);rec.reason=$("cl-reason").value.trim()}
+  if(k==="count"||k==="start"){if(!$("cl-front").value.trim()&&!$("cl-back").value.trim()){toast("請輸入櫃台金庫或後方金庫金額");return}rec.front=num($("cl-front").value);rec.back=num($("cl-back").value);
+    if(k==="count")rec.reason=$("cl-reason").value.trim();else{rec.amt=rec.front+rec.back;rec.desc=$("cl-desc").value.trim()}}   // 起始金額分櫃台／後方（2026-12-04），amt＝兩者合計
   else{rec.amt=num($("cl-amt").value);if(!$("cl-amt").value.trim()||(k!=="start"&&rec.amt<=0)){toast("請輸入金額");return}rec.desc=$("cl-desc").value.trim();rec.note=$("cl-note").value.trim();if(k==="out")rec.cat=$("cl-cat").value}
   CASH.push(rec);saveCASH();renderCFS();toast(`已新增${CASHKN[k]}`)});
 
