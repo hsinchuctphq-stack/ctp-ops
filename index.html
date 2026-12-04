@@ -4851,7 +4851,8 @@ function cashEvents(){const ev=[];
   store.days().forEach(x=>{if(isHist(x))return;const r=cashDayRev(x);if(r.amt)ev.push({date:x,o:1,kind:"rev",amt:r.amt,est:r.est,petty:r.petty})});
   vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date))ev.push({date:e.date,o:2,kind:"vault",amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
   CASH.forEach(c=>ev.push(Object.assign({o:c.kind==="start"?0:c.kind==="count"?9:3,src:"m"},c)));
-  return ev.sort((a,b)=>a.date===b.date?a.o-b.o:a.date<b.date?-1:1)}
+  const T=todayISO();   // 2026-12-04：還沒到的日期（例如預先排好人力支援的日報）不列入、不扣款
+  return ev.filter(e=>e.date<=T).sort((a,b)=>a.date===b.date?a.o-b.o:a.date<b.date?-1:1)}
 function cashBal(upTo){let bal=null;const E=cashEvents();E.forEach(e=>{if(e.date>upTo)return;
   if(e.kind==="start")bal=num(e.amt);else if(bal==null)return;else if(e.kind==="rev"||e.kind==="in")bal+=num(e.amt);else if(e.kind==="vault"||e.kind==="out"||e.kind==="draw")bal-=num(e.amt);
   if(e.kind==="count")e.book=bal});return {bal,E}}
@@ -4878,7 +4879,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
       <label class="f"><span>備註</span><input class="in" id="cl-note"></label>`}
     <button class="btn primary" type="button" id="cl-add">新增</button></div>
     <p class="note" style="margin:4px 0 0">${{out:"零用金庫的請款會自動列入，不用在這裡重填；這裡只記沒有經過零用金庫的現金支出。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"從這天起，帳上現金以這個金額重新計算（第一次使用、或對帳後重設）。"}[k]}</p></div>`;
-  $("cl-body").innerHTML=`<div class="panel cl"><div class="ph"><h2>現金流水帳</h2><span class="sub">${ymLabel(p)} · 日報營收、零用金庫請款自動帶入</span></div>
+  $("cl-body").innerHTML=`<div class="panel cl"><div class="ph"><h2>現金流水帳</h2><span class="sub">${ymLabel(p)} · 日報營收、零用金庫請款自動帶入；今天以後的日期不列入</span></div>
     ${open==null&&!startM?`<div class="ar"><span class="ng">尚未設定起始金額。</span>請在下方選「起始金額」，輸入開始記帳那天的帳上現金。</div>`:""}
     <div class="cl-sum">
       <div><span>本月起始金額</span><b>${open==null?"—":fmt(open)}</b></div>
