@@ -396,6 +396,9 @@ body{background:var(--bg);color:var(--ink)}
 .cl-sum b{display:block;font:600 20px var(--f-num);font-variant-numeric:tabular-nums}.cl-sum em{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
 .cl-sum .cl-cell{position:relative}.cl-sum .cl-x{top:14px;transform:none;right:8px}
 .cl-sum .bk b{color:#3a6fb6}
+.cl-quick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;margin:-2px 0 12px;border:1px dashed #9fb7d6;border-radius:8px;background:#f5f9fe;font-size:13px}
+.cl-quick label{display:inline-flex;align-items:center;gap:6px;color:var(--tx2)}.cl-quick .in{width:130px;padding:5px 8px}.cl-quick .cq-r .in{width:150px}
+.cl-quick .op{color:var(--mut);font-weight:700}.cq-out{font-size:14px}.cq-out b{font:600 16px var(--f-num)}
 .cl-ck{width:44px;text-align:center;white-space:nowrap}
 .meal-tag{background:#fdf0e3;color:#a85a12;font-size:11px}.meal-sum{font-size:12.5px;align-self:center;line-height:1.6}.meal-ov{background:var(--bad-bg)}.vce-b{border:0;background:none;cursor:pointer;color:var(--mut);font-size:13px;padding:0 2px}.vce-b:hover{color:var(--gold)}.vce{display:flex;flex-direction:column;gap:4px;align-items:flex-end;min-width:180px}.vce .in{padding:4px 6px;font-size:12.5px;width:180px}.meal-lv{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--tx2);margin:0 0 10px}.meal-lv label{display:inline-flex;align-items:center;gap:5px}.meal-lv input{width:80px;padding:4px 8px}.cl-ck label{display:inline-flex;flex-direction:column;align-items:center;cursor:pointer}.cl-ck input{width:16px;height:16px;cursor:pointer}.cl-ck small{font-size:9.5px;color:var(--mut);line-height:1}
 .cl-pend td:not(.cl-ck){color:var(--mut)}.cl-pend{background:#fffaf0}.cl-pd{color:#b45309}.cl-sum .ac b{color:#c46a1c}.cl-sum .df b{color:var(--bad)}
@@ -4920,7 +4923,7 @@ function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.ro
 function cashEvents(){const ev=[];
   const late={};vault.forEach(e=>{if(e.kind==="out"&&e.cat===LATE_CAT&&e.mealDate)late[e.mealDate]=(late[e.mealDate]||0)+num(e.amt)});   // 有餐費日期的逾期餐費：扣在那天營收
   store.days().forEach(x=>{if(isHist(x))return;const r=cashDayRev(x),lt=late[x]||0;if(r.amt||lt)ev.push({date:x,o:1,kind:"rev",amt:r.amt-lt,est:r.est,petty:r.petty,late:lt})});
-  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date)&&!(e.cat===LATE_CAT&&e.mealDate))ev.push({date:e.date,o:2,kind:"vault",ck:"v:"+e.id,amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
+  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date)&&!(e.cat===LATE_CAT&&e.mealDate))ev.push({date:e.date,o:2,kind:"vault",ck:"v:"+e.id,seq:num(e.seq),amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
   CASH.forEach(c=>ev.push(Object.assign({o:c.kind==="start"?0:c.kind==="count"?9:3,src:"m"},c,c.kind==="out"?{ck:"c:"+c.id}:{})));
   const T=todayISO();   // 2026-12-04：還沒到的日期不列入、不扣款；日報營收只算到前一天（當天營收要營業結束後才入庫）
   return ev.filter(e=>e.kind==="rev"?e.date<T:e.date<=T).sort((a,b)=>a.date===b.date?a.o-b.o:a.date<b.date?-1:1)}
@@ -4928,10 +4931,24 @@ function cashEvents(){const ev=[];
    新增起始金額當下已核銷的支出視為已含在起始金額內（核銷時間早於起始金額建立時間），不再重複扣。 */
 let CHK=store.get("cashchk")||{};const saveCHK=()=>store.set("cashchk",CHK);
 function cashBal(upTo){let bal=null,st=null;const E=cashEvents();E.forEach(e=>{if(e.date>upTo)return;
-  if(e.ck){const c=CHK[e.ck];if(e.kind==="vault"&&NOCK_CATS.includes(e.cat)){e.chk=true;e.nock=true;e.inStart=false}else{e.chk=!!c;e.inStart=!!(c&&st&&num(c.at)<num(st.createdAt))}}
+  if(e.ck){const c=CHK[e.ck];if(e.kind==="vault"&&NOCK_CATS.includes(e.cat)){e.chk=true;e.nock=true;e.inStart=!!(st&&e.seq&&e.seq<num(st.createdAt))/*免核銷：登記早於起始金額建立＝已含在起始金額*/}else{e.chk=!!c;e.inStart=!!(c&&st&&num(c.at)<num(st.createdAt))}}
   if(e.kind==="start"){bal=num(e.amt);st=e}else if(bal==null)return;else if(e.kind==="rev"||e.kind==="in")bal+=num(e.amt);else if(e.kind==="draw")bal-=num(e.amt);
   else if((e.kind==="vault"||e.kind==="out")&&e.chk&&!e.inStart)bal-=num(e.amt);
   if(e.kind==="count")e.book=bal});return {bal,E}}
+/* 2026-12-04 點錢複查：輸入零用金庫、後方金庫實點金額，即時加總並與帳上現金（今天）比對；按「存為盤點」才寫入 */
+let CQ={front:"",back:"",reason:""},CQBAL=null;
+function cqCalc(){const o=$("cq-out"),n=$("cq-note");if(!o)return;const hasF=CQ.front.trim()!=="",hasB=CQ.back.trim()!=="";
+  if(!hasF&&!hasB){o.innerHTML=`<span class="mut">填入兩個金庫的實點金額</span>`;n.innerHTML=cqHint();return}
+  const t=num(CQ.front)+num(CQ.back);if(CQBAL==null){o.innerHTML=`合計 <b>${fmt(t)}</b>`;n.innerHTML="尚未設定起始金額，無法比對帳上現金。";return}
+  const d=t-CQBAL;o.innerHTML=`合計 <b>${fmt(t)}</b>｜帳上 ${fmt(CQBAL)}｜差額 <b class="${d?"ng":"ok"}">${d>0?"+":""}${fmt(d)}</b>${d?"":" ✓"}`;n.innerHTML=cqHint(d)}
+function cqHint(d){const T=todayISO(),r=store.get("day:"+T)?cashDayRev(T).amt:0,pend=cashEvents().filter(e=>e.ck&&!(e.kind==="vault"&&NOCK_CATS.includes(e.cat))&&!CHK[e.ck]);const ps=pend.reduce((a,e)=>a+num(e.amt),0);
+  const tips=[];if(r)tips.push(`今天日報營收 ${fmt(r)} 尚未列入帳上（隔天才列）；若今天營收已入庫，差額會多出這筆。`);
+  if(pend.length)tips.push(`還有 ${pend.length} 筆請款未核銷，共 ${fmt(ps)}；這些錢若已付出，差額會少這筆。`);
+  return tips.join(" ")||"帳上現金＝起始金額＋已列入營收－已核銷支出－取款。"}
+document.addEventListener("input",e=>{const id=e.target.id;if(id==="cq-front"||id==="cq-back"||id==="cq-reason"){CQ[{"cq-front":"front","cq-back":"back","cq-reason":"reason"}[id]]=e.target.value;if(id!=="cq-reason")cqCalc()}});
+document.addEventListener("click",e=>{if(e.target.id!=="cq-save"||!cfAuthed())return;if(!CQ.front.trim()&&!CQ.back.trim()){toast("請輸入金庫實點金額");return}
+  const t=num(CQ.front)+num(CQ.back),d=CQBAL==null?0:t-CQBAL;if(d&&!CQ.reason.trim()){toast("有差額，請填差額原因");$("cq-reason").focus();return}
+  CASH.push({id:uid(),date:todayISO(),kind:"count",front:num(CQ.front),back:num(CQ.back),reason:CQ.reason.trim(),by:CFU,createdAt:Date.now()});saveCASH();CQ={front:"",back:"",reason:""};renderCFS();toast("已存為今天的盤點")});
 function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
   const {bal:bEnd,E}=cashBal(end<today?end:today);const inM=e=>e.date>=start&&e.date<=end;
   const st=E.filter(e=>e.kind==="start"),startM=st.filter(inM).slice(-1)[0];
@@ -4944,7 +4961,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
   const dd=x=>x.slice(5).replace("-","/");
   const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"?[e.petty?`已扣補充零用金 ${fmt(e.petty)}`:"",e.late?`已扣逾期請款餐費 ${fmt(e.late)}`:""].filter(Boolean).map(t=>`<small class="mut">${t}</small>`).join("<br>"):esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const outChk=outs.filter(e=>e.chk),outPend=outs.filter(e=>!e.chk);
-  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?'<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷</small>':`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?`<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷${e.inStart?"<br>含起始":""}</small>`:`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
   const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat(["其他現金支出"]);
   const form=`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
@@ -4964,12 +4981,19 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
       <div class="ac cl-cell"><span>實際餘額 <small>${cnt?dd(cnt.date)+" 盤點":"尚未盤點"}</small></span><b>${act==null?"—":fmt(act)}</b>${cnt?`<em>櫃台 ${fmt(num(cnt.front))}｜後方 ${fmt(num(cnt.back))}</em>`:""}${cnt&&cnt.src==="m"&&inM(cnt)?del(cnt):""}</div>
       <div class="${diff?"df":""}"><span>差額 <small>實際 − 帳上</small></span><b>${diff==null?"—":fmt(diff)}</b>${cnt&&cnt.reason?`<em>原因：${esc(cnt.reason)}</em>`:""}</div>
     </div>
+    <div class="cl-quick"><b>點錢複查</b>
+      <label>零用金庫（櫃台）<input class="in n" id="cq-front" inputmode="numeric" value="${CQ.front}"></label><span class="op">＋</span>
+      <label>後方金庫<input class="in n" id="cq-back" inputmode="numeric" value="${CQ.back}"></label><span class="op">＝</span>
+      <span class="cq-out" id="cq-out"></span>
+      <label class="cq-r">差額原因<input class="in" id="cq-reason" placeholder="有差額時填寫" value="${esc(CQ.reason)}"></label>
+      <button class="btn sm primary" type="button" id="cq-save">存為盤點</button>
+      <p class="note" style="flex-basis:100%;margin:2px 0 0" id="cq-note"></p></div>
     <div class="cl-g">
       <div class="cl-col ci"><h3>收入 <small>${fmt(sum(revs))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th>項目</th><th class="r">金額</th><th>備註</th></tr>${revRows||`<tr><td colspan="4" class="mut">本月沒有收入</td></tr>`}</table></div></div>
       <div class="cl-col co"><h3>支出 <small>已核銷 ${fmt(sum(outChk))}${outPend.length?`｜<span class="cl-pd">待核銷 ${fmt(sum(outPend))}（${outPend.length} 筆）</span>`:""}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th title="勾選才從帳上現金扣除">核銷</th><th>日期</th><th>支出分類</th><th>項目</th><th class="r">金額</th><th>備註</th></tr>${outRows||`<tr><td colspan="6" class="mut">本月沒有支出</td></tr>`}</table></div></div>
       <div class="cl-col cd"><h3>NO哥取款 <small>${fmt(sum(draws))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th class="r">金額</th><th>備註</th></tr>${drawRows||`<tr><td colspan="3" class="mut">本月沒有取款</td></tr>`}</table></div>
         <div class="cl-rem"><span>剩餘（帳上現金）</span><b>${bEnd==null?"—":fmt(bEnd)}</b></div></div>
-    </div>${form}</div>`}
+    </div>${form}</div>`;CQBAL=cashBal(todayISO()).bal;cqCalc()}
 document.addEventListener("click",e=>{
   const kb=e.target.closest("[data-cashk]");if(kb){CASHK=kb.dataset.cashk;renderCFS();return}
   const ck=e.target.closest("[data-cashck]");if(ck){if(!cfAuthed()){e.preventDefault();return}const k=ck.dataset.cashck;if(ck.checked)CHK[k]={by:CFU,at:Date.now()};else delete CHK[k];saveCHK();renderCFS();return}
