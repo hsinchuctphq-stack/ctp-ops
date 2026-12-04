@@ -395,7 +395,9 @@ body{background:var(--bg);color:var(--ink)}
 .cl-sum span{display:block;font-size:12px;color:var(--tx2)}.cl-sum small{color:var(--mut)}
 .cl-sum b{display:block;font:600 20px var(--f-num);font-variant-numeric:tabular-nums}.cl-sum em{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
 .cl-sum .cl-cell{position:relative}.cl-sum .cl-x{top:14px;transform:none;right:8px}
-.cl-sum .bk b{color:#3a6fb6}.cl-sum .ac b{color:#c46a1c}.cl-sum .df b{color:var(--bad)}
+.cl-sum .bk b{color:#3a6fb6}
+.cl-ck{width:44px;text-align:center;white-space:nowrap}.cl-ck label{display:inline-flex;flex-direction:column;align-items:center;cursor:pointer}.cl-ck input{width:16px;height:16px;cursor:pointer}.cl-ck small{font-size:9.5px;color:var(--mut);line-height:1}
+.cl-pend td:not(.cl-ck){color:var(--mut)}.cl-pend{background:#fffaf0}.cl-pd{color:#b45309}.cl-sum .ac b{color:#c46a1c}.cl-sum .df b{color:var(--bad)}
 .cl-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.8fr);gap:10px}
 @media (max-width:1100px){.cl-g{grid-template-columns:1fr}}
 .cl-col{border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -2157,7 +2159,7 @@ setv.addEventListener("click",e=>{
 $("ref-reset").addEventListener("click",()=>{cfg.tlt=clone(DEF_TLT);cfg.mttList=clone(DEF_MTT);cfg.names=DEF_NAMES.slice();saveCfg();renderSettings();toast("對照表已還原預設")});
 $("bk-export").addEventListener("click",()=>{
   flush();const days={};store.days().forEach(x=>days[x]=store.get("day:"+x));
-  download(`營運管理系統備份_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,cash:CASH,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST}}),"application/json");
+  download(`營運管理系統備份_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,cash:CASH,cashchk:CHK,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST}}),"application/json");
   toast("備份已下載");
 });
 $("bk-file").addEventListener("change",e=>{
@@ -2172,6 +2174,7 @@ $("bk-file").addEventListener("change",e=>{
       if(Array.isArray(j.supbk)){SUPBK=j.supbk;saveBK()}
       if(Array.isArray(j.authreq)){AREQ=j.authreq;saveAREQ()}
       if(Array.isArray(j.cash)){CASH=j.cash;saveCASH()}
+      if(j.cashchk&&typeof j.cashchk==="object"){CHK=j.cashchk;saveCHK()}
       if(j.sched)Object.entries(j.sched).forEach(([m,v])=>{if(v&&v.people)store.set("sched:"+m,v)});
       if(j.fin){TXm=j.fin.tx||[];EVm=j.fin.ev||[];OVR=j.fin.ovr||{};EVMETA=j.fin.evmeta||{};XF=j.fin.xfer||[];RCV=j.fin.recv||[];CLOSE=j.fin.close||{};OPEN=j.fin.open||null;HIST=j.fin.hist||{months:{}};saveTXm();saveEVm();saveOVR();saveEVMETA();saveXF();saveRCV();saveCLOSE();saveOPEN();saveHIST()}
       D=loadDay(D.date);renderSettings();toast(`已還原 ${n} 天報表`)}
@@ -4850,12 +4853,17 @@ const CASHKN={out:"現金支出",in:"其他收入",draw:"NO哥取款",count:"盤
 function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.round(R.counted-(R.jpFee||0)-(R.E.petty||0)),est:false,petty:R.E.petty||0}}   // 2026-12-04 每日營收＝實際應有現金（含錯帳）− 大祕寶費用（大祕寶另外獨立）；補充零用金是金庫原本的錢，扣除}
 function cashEvents(){const ev=[];
   store.days().forEach(x=>{if(isHist(x))return;const r=cashDayRev(x);if(r.amt)ev.push({date:x,o:1,kind:"rev",amt:r.amt,est:r.est,petty:r.petty})});
-  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date))ev.push({date:e.date,o:2,kind:"vault",amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
-  CASH.forEach(c=>ev.push(Object.assign({o:c.kind==="start"?0:c.kind==="count"?9:3,src:"m"},c)));
+  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date))ev.push({date:e.date,o:2,kind:"vault",ck:"v:"+e.id,amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
+  CASH.forEach(c=>ev.push(Object.assign({o:c.kind==="start"?0:c.kind==="count"?9:3,src:"m"},c,c.kind==="out"?{ck:"c:"+c.id}:{})));
   const T=todayISO();   // 2026-12-04：還沒到的日期不列入、不扣款；日報營收只算到前一天（當天營收要營業結束後才入庫）
   return ev.filter(e=>e.kind==="rev"?e.date<T:e.date<=T).sort((a,b)=>a.date===b.date?a.o-b.o:a.date<b.date?-1:1)}
-function cashBal(upTo){let bal=null;const E=cashEvents();E.forEach(e=>{if(e.date>upTo)return;
-  if(e.kind==="start")bal=num(e.amt);else if(bal==null)return;else if(e.kind==="rev"||e.kind==="in")bal+=num(e.amt);else if(e.kind==="vault"||e.kind==="out"||e.kind==="draw")bal-=num(e.amt);
+/* 2026-12-04 支出核銷：零用金庫請款與手動現金支出要勾「核銷」才從帳上現金扣除。store「cashchk」＝{"v:金庫id"/"c:手動id":{by,at}}。
+   新增起始金額當下已核銷的支出視為已含在起始金額內（核銷時間早於起始金額建立時間），不再重複扣。 */
+let CHK=store.get("cashchk")||{};const saveCHK=()=>store.set("cashchk",CHK);
+function cashBal(upTo){let bal=null,st=null;const E=cashEvents();E.forEach(e=>{if(e.date>upTo)return;
+  if(e.ck){const c=CHK[e.ck];e.chk=!!c;e.inStart=!!(c&&st&&num(c.at)<num(st.createdAt))}
+  if(e.kind==="start"){bal=num(e.amt);st=e}else if(bal==null)return;else if(e.kind==="rev"||e.kind==="in")bal+=num(e.amt);else if(e.kind==="draw")bal-=num(e.amt);
+  else if((e.kind==="vault"||e.kind==="out")&&e.chk&&!e.inStart)bal-=num(e.amt);
   if(e.kind==="count")e.book=bal});return {bal,E}}
 function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
   const {bal:bEnd,E}=cashBal(end<today?end:today);const inM=e=>e.date>=start&&e.date<=end;
@@ -4868,7 +4876,8 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
   const del=e=>e.src==="m"?`<button class="cl-x" type="button" data-cashdel="${e.id}" title="刪除">×</button>`:"";
   const dd=x=>x.slice(5).replace("-","/");
   const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"&&e.petty?`<small class="mut">已扣補充零用金 ${fmt(e.petty)}</small>`:esc(e.note||"")}${del(e)}</td></tr>`).join("");
-  const outRows=outs.map(e=>`<tr><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const outChk=outs.filter(e=>e.chk),outPend=outs.filter(e=>!e.chk);
+  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck"><label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}>${e.inStart?'<small>含起始</small>':""}</label></td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
   const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat(["其他現金支出"]);
   const form=`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
@@ -4879,7 +4888,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
       <label class="f"><span>金額</span><input class="in n" id="cl-amt" inputmode="numeric"></label>
       <label class="f"><span>備註</span><input class="in" id="cl-note"></label>`}
     <button class="btn primary" type="button" id="cl-add">新增</button></div>
-    <p class="note" style="margin:4px 0 0">${{out:"零用金庫的請款會自動列入，不用在這裡重填；這裡只記沒有經過零用金庫的現金支出。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"分別輸入櫃台金庫、後方金庫的金額；從這天起，帳上現金以兩者合計重新計算（第一次使用、或對帳後重設）。"}[k]}</p></div>`;
+    <p class="note" style="margin:4px 0 0">${{out:"零用金庫的請款會自動列入（核對紙本後再勾「核銷」才扣帳上現金）；這裡只記沒有經過零用金庫的現金支出，新增即視為已核銷。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"分別輸入櫃台金庫、後方金庫的金額；從這天起，帳上現金以兩者合計重新計算。新增當下已勾核銷的支出，視為已含在這次起始金額內，不會再扣一次；之後才勾核銷的支出才會扣。"}[k]}</p></div>`;
   $("cl-body").innerHTML=`<div class="panel cl"><div class="ph"><h2>現金流水帳</h2><span class="sub">${ymLabel(p)} · 日報營收算到前一天、零用金庫請款自動帶入；今天以後的日期不列入</span></div>
     ${open==null&&!startM?`<div class="ar"><span class="ng">尚未設定起始金額。</span>請在下方選「起始金額」，輸入開始記帳那天的帳上現金。</div>`:""}
     <div class="cl-sum">
@@ -4890,20 +4899,23 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
     </div>
     <div class="cl-g">
       <div class="cl-col ci"><h3>收入 <small>${fmt(sum(revs))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th>項目</th><th class="r">金額</th><th>備註</th></tr>${revRows||`<tr><td colspan="4" class="mut">本月沒有收入</td></tr>`}</table></div></div>
-      <div class="cl-col co"><h3>支出 <small>${fmt(sum(outs))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th>支出分類</th><th>項目</th><th class="r">金額</th><th>備註</th></tr>${outRows||`<tr><td colspan="5" class="mut">本月沒有支出</td></tr>`}</table></div></div>
+      <div class="cl-col co"><h3>支出 <small>已核銷 ${fmt(sum(outChk))}${outPend.length?`｜<span class="cl-pd">待核銷 ${fmt(sum(outPend))}（${outPend.length} 筆）</span>`:""}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th title="勾選才從帳上現金扣除">核銷</th><th>日期</th><th>支出分類</th><th>項目</th><th class="r">金額</th><th>備註</th></tr>${outRows||`<tr><td colspan="6" class="mut">本月沒有支出</td></tr>`}</table></div></div>
       <div class="cl-col cd"><h3>NO哥取款 <small>${fmt(sum(draws))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th class="r">金額</th><th>備註</th></tr>${drawRows||`<tr><td colspan="3" class="mut">本月沒有取款</td></tr>`}</table></div>
         <div class="cl-rem"><span>剩餘（帳上現金）</span><b>${bEnd==null?"—":fmt(bEnd)}</b></div></div>
     </div>${form}</div>`}
 document.addEventListener("click",e=>{
   const kb=e.target.closest("[data-cashk]");if(kb){CASHK=kb.dataset.cashk;renderCFS();return}
+  const ck=e.target.closest("[data-cashck]");if(ck){if(!cfAuthed()){e.preventDefault();return}const k=ck.dataset.cashck;if(ck.checked)CHK[k]={by:CFU,at:Date.now()};else delete CHK[k];saveCHK();renderCFS();return}
   const dl=e.target.closest("[data-cashdel]");if(dl){if(!cfAuthed())return;const i=CASH.findIndex(x=>x.id===dl.dataset.cashdel);if(i<0)return;
     if(dl.dataset.armed!=="1"){dl.dataset.armed="1";dl.textContent="確定刪除？";setTimeout(()=>{if(dl.isConnected){dl.dataset.armed="";dl.textContent="×"}},3000);return}
     CASH.splice(i,1);saveCASH();renderCFS();toast("已刪除");return}
   if(e.target.id!=="cl-add"||!cfAuthed())return;
   const k=CASHK,date=$("cl-date").value||todayISO(),rec={id:uid(),date,kind:k,by:CFU,createdAt:Date.now()};
   if(k==="count"||k==="start"){if(!$("cl-front").value.trim()&&!$("cl-back").value.trim()){toast("請輸入櫃台金庫或後方金庫金額");return}rec.front=num($("cl-front").value);rec.back=num($("cl-back").value);
-    if(k==="count")rec.reason=$("cl-reason").value.trim();else{rec.amt=rec.front+rec.back;rec.desc=$("cl-desc").value.trim()}}   // 起始金額分櫃台／後方（2026-12-04），amt＝兩者合計
+    if(k==="count")rec.reason=$("cl-reason").value.trim();else{rec.amt=rec.front+rec.back;rec.desc=$("cl-desc").value.trim()}}
+   // 起始金額分櫃台／後方（2026-12-04），amt＝兩者合計
   else{rec.amt=num($("cl-amt").value);if(!$("cl-amt").value.trim()||(k!=="start"&&rec.amt<=0)){toast("請輸入金額");return}rec.desc=$("cl-desc").value.trim();rec.note=$("cl-note").value.trim();if(k==="out")rec.cat=$("cl-cat").value}
+  if(k==="out"){CHK["c:"+rec.id]={by:CFU,at:Date.now()};saveCHK()}   // 手動現金支出：新增時視為已核銷
   CASH.push(rec);saveCASH();renderCFS();toast(`已新增${CASHKN[k]}`)});
 
 function renderCFS(){
@@ -5483,6 +5495,7 @@ function changed(keys){
     else if(k==="supbk")SUPBK=store.get("supbk")||[];
     else if(k==="authreq")AREQ=store.get("authreq")||[];
     else if(k==="cash")CASH=store.get("cash")||[];
+    else if(k==="cashchk")CHK=store.get("cashchk")||{};
     else if(k==="day:"+D.date)day=true;
   });
   if(day&&!saveTimer)D=loadDay(D.date);
