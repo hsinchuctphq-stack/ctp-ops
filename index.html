@@ -397,7 +397,7 @@ body{background:var(--bg);color:var(--ink)}
 .cl-sum .cl-cell{position:relative}.cl-sum .cl-x{top:14px;transform:none;right:8px}
 .cl-sum .bk b{color:#3a6fb6}
 .cl-ck{width:44px;text-align:center;white-space:nowrap}
-.meal-tag{background:#fdf0e3;color:#a85a12;font-size:11px}.meal-sum{font-size:12.5px;align-self:center;line-height:1.6}.meal-ov{background:var(--bad-bg)}.meal-lv{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--tx2);margin:0 0 10px}.meal-lv label{display:inline-flex;align-items:center;gap:5px}.meal-lv input{width:80px;padding:4px 8px}.cl-ck label{display:inline-flex;flex-direction:column;align-items:center;cursor:pointer}.cl-ck input{width:16px;height:16px;cursor:pointer}.cl-ck small{font-size:9.5px;color:var(--mut);line-height:1}
+.meal-tag{background:#fdf0e3;color:#a85a12;font-size:11px}.meal-sum{font-size:12.5px;align-self:center;line-height:1.6}.meal-ov{background:var(--bad-bg)}.vce-b{border:0;background:none;cursor:pointer;color:var(--mut);font-size:13px;padding:0 2px}.vce-b:hover{color:var(--gold)}.vce{display:flex;flex-direction:column;gap:4px;align-items:flex-end;min-width:180px}.vce .in{padding:4px 6px;font-size:12.5px;width:180px}.meal-lv{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--tx2);margin:0 0 10px}.meal-lv label{display:inline-flex;align-items:center;gap:5px}.meal-lv input{width:80px;padding:4px 8px}.cl-ck label{display:inline-flex;flex-direction:column;align-items:center;cursor:pointer}.cl-ck input{width:16px;height:16px;cursor:pointer}.cl-ck small{font-size:9.5px;color:var(--mut);line-height:1}
 .cl-pend td:not(.cl-ck){color:var(--mut)}.cl-pend{background:#fffaf0}.cl-pd{color:#b45309}.cl-sum .ac b{color:#c46a1c}.cl-sum .df b{color:var(--bad)}
 .cl-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.8fr);gap:10px}
 @media (max-width:1100px){.cl-g{grid-template-columns:1fr}}
@@ -4105,6 +4105,24 @@ function renderVaultForm(){
   if(vKind==="out")renderAuthBox();
   $("v-hint").textContent=isCount?"盤點會以實點金額為準，並算出與帳面的誤差。第一次使用請先盤點一次，作為金庫起始金額。「重置金庫」會直接以輸入的金額為新的帳面金額、誤差顯示為 0（差額仍會記在財務報表的「零用金盤點重置調整」）。":"";
 }
+/* 2026-12-04 已登記的請款可重新選類別（catFrom 記原類別；改成未請款餐費要填餐費日期；授權預算已扣的不會因改類別退回） */
+let VCE=null;
+function vceHTML(e){const isM=e.cat==="未請款餐費";return `<div class="vce"><select class="in" id="vce-cat">${catOpts(e.cat)}</select>
+  <input class="in" type="date" id="vce-md" value="${esc(e.mealDate||"")}" title="餐費日期"${isM?"":" hidden"}>
+  <select class="in" id="vce-by"><option value="">誰修改？</option>${staffNames().map(n=>`<option>${esc(n)}</option>`).join("")}</select>
+  <span><button type="button" class="btn sm primary" data-vcesave="${e.id}">儲存</button><button type="button" class="btn sm" data-vcecancel="1">取消</button></span>
+  ${Array.isArray(e.auth)&&e.auth.length?`<small class="mut">這筆已扣授權預算，改類別不會退回</small>`:""}</div>`}
+document.addEventListener("change",e=>{if(e.target.id==="vce-cat"){const d=$("vce-md");if(d)d.hidden=e.target.value!=="未請款餐費"}});
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("[data-vce]");if(b){VCE=b.dataset.vce;renderVault();return}
+  if(ev.target.closest("[data-vcecancel]")){VCE=null;renderVault();return}
+  const sv=ev.target.closest("[data-vcesave]");if(!sv)return;const r=vault.find(x=>x.id===sv.dataset.vcesave);if(!r)return;
+  const cat=$("vce-cat").value,md=$("vce-md").value,by=$("vce-by").value;
+  if(!cat){toast("請選擇類別");return}if(cat==="未請款餐費"&&!md){toast("請填餐費日期");$("vce-md").focus();return}if(!by){toast("請選擇是誰修改");return}
+  if(cat!==r.cat){if(!r.catFrom)r.catFrom=r.cat;r.cat=cat;r.catBy=by;r.catAt=Date.now()}
+  if(cat==="未請款餐費")r.mealDate=md;else delete r.mealDate;
+  if(!r.branch)r.branch=(pByName(r.req)||{}).branch||cfg.homeBranch;
+  saveVault();VCE=null;renderVault();toast("已更新類別")});
 function renderVault(){
   const {list,bal}=vaultCalc();
   const m=$("v-month").value||todayISO().slice(0,7);const who=$("v-who").value||"";
@@ -4122,7 +4140,7 @@ function renderVault(){
     <div class="kpi ${lastCount&&lastCount.diff?"bad":lastCount?"good":""}" style="grid-column:span 2"><div class="k">最近盤點${lastCount?` ${lastCount.date.slice(5).replace("-","/")} ${lastCount.time}`:""}</div><div class="v">${lastCount?(lastCount.diff==null?"起始 "+fmt(lastCount.amt):lastCount.reset?"已重置 "+fmt(lastCount.amt):(lastCount.diff?"誤差 "+fmt(lastCount.diff):"相符 ✓")):"尚未盤點"}</div></div>`;
   $("v-table").innerHTML=`<thead><tr><th>日期</th><th>時間</th><th>類型</th><th>類別</th><th style="text-align:left">項目說明</th><th>請款人</th><th>授權額度</th><th>經手人</th><th>金額</th><th>金庫餘額</th><th>誤差</th><th></th></tr></thead>
     <tbody>${shown.map(e=>`<tr><td>${e.date.slice(5).replace("-","/")} ${wdOf(e.date)}</td><td>${esc(e.time)}</td>
-      <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${esc(e.cat||"")}${e.branch&&e.branch!==cfg.homeBranch?` <span class="tag">${esc(shortBr(e.branch))}</span>`:""}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${e.mealDate?`<span class="tag meal-tag">餐費日期 ${e.mealDate.slice(5).replace("-","/")}</span> `:""}${esc(e.desc||"")}</td>
+      <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${e.kind==="out"&&!e.auto&&VCE===e.id?vceHTML(e):`${esc(e.cat||"")}${e.branch&&e.branch!==cfg.homeBranch?` <span class="tag">${esc(shortBr(e.branch))}</span>`:""}${e.kind==="out"&&!e.auto&&e.id?` <button type="button" class="vce-b" data-vce="${e.id}" title="重新選類別">✎</button>`:""}${e.catFrom?`<div class="mut" style="font-size:11px">原：${esc(e.catFrom)}${e.catBy?"・"+esc(e.catBy)+" 改":""}</div>`:""}`}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${e.mealDate?`<span class="tag meal-tag">餐費日期 ${e.mealDate.slice(5).replace("-","/")}</span> `:""}${esc(e.desc||"")}</td>
       <td style="font-family:var(--f-body)">${esc(e.req||"")}</td><td style="font-family:var(--f-body);font-size:12.5px;white-space:normal">${authTxt(e)}</td><td style="font-family:var(--f-body)">${esc(e.hand||"")}</td>
       <td class="${e.kind==="out"?"bad":e.kind==="in"?"ok":""}">${e.kind==="out"?"−":e.kind==="in"?"＋":""}${fmt(num(e.amt))}</td>
       <td><b>${fmt(e.after)}</b></td><td class="${e.diff?"bad":""}">${e.diff==null?"":e.diff?fmt(e.diff):"0"}${e.reset&&e.adj?`<div style="font-size:11.5px;color:var(--muted);font-weight:400">重置調整 ${fmt(e.adj)}</div>`:""}</td>
