@@ -396,6 +396,11 @@ body{background:var(--bg);color:var(--ink)}
 .cl-sum b{display:block;font:600 20px var(--f-num);font-variant-numeric:tabular-nums}.cl-sum em{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
 .cl-sum .cl-cell{position:relative}.cl-sum .cl-x{top:14px;transform:none;right:8px}
 .cl-sum .bk b{color:#3a6fb6}
+.cfd>summary{cursor:pointer;list-style:none}.cfd>summary::before{content:"▸ ";color:var(--gold)}.cfd[open]>summary::before{content:"▾ "}
+.cfd-t{width:100%;margin:6px 0 2px;border-collapse:collapse}.cfd-t>tbody>tr>td{padding:0;border:0}
+.cfd-t details>summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;padding:4px 6px 4px 14px;border-bottom:1px dashed var(--line);font-size:12.5px}
+.cfd-t details>summary::before{content:"▸";color:var(--mut);margin-right:-4px}.cfd-t details[open]>summary::before{content:"▾"}.cfd-t details>summary>span{flex:1}
+.cfd-i{width:100%;border-collapse:collapse;margin:2px 0 6px;background:var(--panel2)}.cfd-i td{padding:3px 8px 3px 26px;font-size:12px;border-bottom:1px solid var(--line)}.cfd-i td+td{padding-left:8px}.cfd-i td{text-align:left!important;white-space:nowrap}.cfd-i td.r{text-align:right!important}.cfd-i td:nth-child(2){white-space:normal;width:50%}
 .cl-quick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;margin:-2px 0 12px;border:1px dashed #9fb7d6;border-radius:8px;background:#f5f9fe;font-size:13px}
 .cl-quick label{display:inline-flex;align-items:center;gap:6px;color:var(--tx2)}.cl-quick .in{width:130px;padding:5px 8px}.cl-quick .cq-r .in{width:150px}
 .cl-quick .op{color:var(--mut);font-weight:700}.cq-out{font-size:14px}.cq-out b{font:600 16px var(--f-num)}
@@ -4523,9 +4528,9 @@ const secLabel=n=>`${SEC[n].no}、${secName(n)}${SEC[n].std!==n?`<span class="st
 
 /* ---------- 資金流動（現金基礎） ---------- */
 function movements(TX,extra){
-  const M=[];const add=(date,fund,amt,cat,label)=>{if(amt)M.push({date,fund,amt,cat,label})};
+  const M=[];const add=(date,fund,amt,cat,label,tx)=>{if(amt)M.push({date,fund,amt,cat,label,tx})};
   TX.forEach(t=>{if(!t.paydate)return;const f=PAYFUND[t.pay]||"counter";const a=t.dir==="in"?num(t.amt):-num(t.amt);
-    const cat=t.l1==="資產購置"?"inv":"op";const label=cat==="inv"?"購置設備及資產":(t.dir==="in"?"營業收現":"營業付現");add(t.paydate,f,a,cat,label)});
+    const cat=t.l1==="資產購置"?"inv":"op";const label=cat==="inv"?"購置設備及資產":(t.dir==="in"?"營業收現":"營業付現");add(t.paydate,f,a,cat,label,t)});
   extra.forEach(x=>{add(x.date,"vault",-x.petty,"int","");add(x.date,"counter",x.petty,"int","");
     add(x.date,"counter",-x.crNew,"op","玩家掛帳（應收帳款增加）");add(x.date,"counter",x.crBack,"op","收回玩家掛帳");add(x.date,"counter",x.jp,"op","代收大祕寶提撥");
 add(x.date,"vault",x.tkv||0,"op","獎池以票券發放（現金轉入金庫）");add(x.date,"vault",-(x.poolUse||0),"op","獎池票券兌用（金庫補足）")});
@@ -4546,10 +4551,11 @@ function fundBal(M,asOf){
 function CF(D0,p,branch){
   const {TX}=D0;const s=p+"-01",e=monthEnd(p);
   const M=movements(TX.filter(t=>inBranch(t,branch)),branch?[]:D0.extra).filter(m=>m.date>=s&&m.date<=e);
-  const grp={op:{},inv:{},fin:{}};M.forEach(m=>{if(m.cat==="int")return;grp[m.cat][m.label]=(grp[m.cat][m.label]||0)+m.amt});
+  const grp={op:{},inv:{},fin:{}},det={};M.forEach(m=>{if(m.cat==="int"||m.label==="零用金盤點重置調整")return;   // 2026-12-04 重置調整不列入現金流量表（使用者決定）
+    grp[m.cat][m.label]=(grp[m.cat][m.label]||0)+m.amt;if(m.tx)(det[m.label]=det[m.label]||[]).push(m)});
   const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
   const paid=TX.filter(t=>t.paydate&&t.paydate>=s&&t.paydate<=e&&inBranch(t,branch));
-  return {grp,op:sum(grp.op),inv:sum(grp.inv),fin:sum(grp.fin),net:sum(grp.op)+sum(grp.inv)+sum(grp.fin),
+  return {grp,det,op:sum(grp.op),inv:sum(grp.inv),fin:sum(grp.fin),net:sum(grp.op)+sum(grp.inv)+sum(grp.fin),
     inflow:M.filter(m=>m.cat!=="int"&&m.amt>0).reduce((a,m)=>a+m.amt,0),outflow:-M.filter(m=>m.cat!=="int"&&m.amt<0).reduce((a,m)=>a+m.amt,0),
     prepaid:paid.filter(t=>t.period!==p),accrued:TX.filter(t=>t.period===p&&inBranch(t,branch)&&(!t.paydate||t.paydate>e))};
 }
@@ -5018,7 +5024,7 @@ function renderCFS(){
   const M=movements(D0.TX,D0.extra);const b0=OPEN&&p>=OPEN.month?fundBal(M,monthEnd(prevYM(p))):null,b1=OPEN&&p>=OPEN.month?fundBal(M,monthEnd(p)):null;
   if(b0&&p===OPEN.month)["counter","vault","bank"].forEach(k=>b0[k]=num(OPEN[k])),b0.total=num(OPEN.counter)+num(OPEN.vault)+num(OPEN.bank);
   const sec=(t,key,code)=>{const o=cf.grp[key];const ks=Object.keys(o).sort((a,b)=>o[b]-o[a]);
-    return `<tr class="sec"><td><span class="code">${code}</span>${t}</td><td></td></tr>${ks.length?ks.map(k=>`<tr class="item"><td>${esc(k)}</td><td class="${o[k]<0?"neg":""}">${fmt(o[k])}</td></tr>`).join(""):`<tr class="item zero"><td>無</td><td>0</td></tr>`}<tr class="calc"><td>${t}淨現金流量</td><td class="${cf[key]<0?"neg":""}">${fmt(cf[key])}</td></tr>`};
+    return `<tr class="sec"><td><span class="code">${code}</span>${t}</td><td></td></tr>${ks.length?ks.map(k=>`<tr class="item"><td>${cf.det[k]?cfDetHTML(k,cf.det[k]):esc(k)}</td><td class="${o[k]<0?"neg":""}" style="vertical-align:top">${fmt(o[k])}</td></tr>`).join(""):`<tr class="item zero"><td>無</td><td>0</td></tr>`}<tr class="calc"><td>${t}淨現金流量</td><td class="${cf[key]<0?"neg":""}">${fmt(cf[key])}</td></tr>`};
   const cl=CLOSE[p]||{};
   const fundRows=b1?Object.keys(FUNDS).map(k=>{const act=cl[k]!==undefined&&cl[k]!==""?num(cl[k]):null;const d=act==null?null:act-b1[k];
     return `<tr><td>${FUNDS[k]}</td><td class="r">${fmt(b0?b0[k]:0)}</td><td class="r">${fmt(b1[k])}</td><td class="r">${act==null?"—":fmt(act)}</td><td class="r ${d?"down":""}">${d==null?"—":d?fmt(d):"0 ✓"}</td></tr>`}).join(""):"";
@@ -5035,6 +5041,13 @@ function renderCFS(){
       <div class="ph" style="margin:0 0 6px"><h2 style="font-size:13px">本月付款、歸屬其他月份（預付／補付）</h2></div>${cfList(cf.prepaid,"沒有跨月付款")}
       <div class="ph" style="margin:14px 0 6px"><h2 style="font-size:13px">本月認列、非本月付款或尚未付款</h2></div>${cfList(cf.accrued,"沒有")}</div></div></div>`;
 }
+/* 2026-12-04 營業收現／營業付現可點開：依科目小計，再點開看每一筆 */
+function cfDetHTML(label,L){const g={};L.forEach(m=>{const t=m.tx,k=(t.l1||"")+"｜"+(t.l2||"");(g[k]=g[k]||[]).push(m)});
+  const ks=Object.keys(g).sort((a,b)=>Math.abs(g[b].reduce((x,m)=>x+m.amt,0))-Math.abs(g[a].reduce((x,m)=>x+m.amt,0)));
+  const SRC={daily:"日報",vault:"零用金庫",manual:"交易資料",hist:"歷史"};
+  return `<details class="cfd"><summary>${esc(label)} <span class="mut">（${L.length} 筆，點開看科目明細）</span></summary><table class="cfd-t">${ks.map(k=>{const A=g[k].slice().sort((a,b)=>a.date<b.date?-1:1),tot=A.reduce((x,m)=>x+m.amt,0);
+    return `<tr><td colspan="4"><details><summary><span>${esc(k.split("｜")[1]||k)} <small class="mut">${esc(k.split("｜")[0])}・${A.length} 筆</small></span><b class="${tot<0?"neg":""}">${fmt(tot)}</b></summary>
+      <table class="cfd-i">${A.map(m=>{const t=m.tx;return `<tr><td>${m.date.slice(5).replace("-","/")}</td><td>${esc(t.item||t.note||"")}</td><td class="mut">${esc(SRC[t.src]||t.src||"")}${t.pay?"・"+esc(t.pay):""}${t.period&&t.period!==m.date.slice(0,7)?"・歸屬 "+esc(t.period):""}</td><td class="r ${m.amt<0?"neg":""}">${fmt(m.amt)}</td></tr>`}).join("")}</table></details></td></tr>`}).join("")}</table></details>`}
 const cfList=(arr,msg)=>arr.length?`<table class="lst"><tr><th>付款日</th><th>歸屬</th><th>科目</th><th>項目</th><th class="r">金額</th></tr>${arr.slice(0,15).map(t=>`<tr><td>${t.paydate?t.paydate.slice(5).replace("-","/"):"<span style='color:var(--warn)'>未付</span>"}</td><td>${+t.period.slice(5)} 月</td><td>${esc(t.l2)}</td><td>${esc(t.item||"")}</td><td class="r">${t.dir==="in"?"＋":"−"}${fmt(num(t.amt))}</td></tr>`).join("")}${arr.length>15?`<tr><td colspan="5" style="color:var(--mut);text-align:center">另有 ${arr.length-15} 筆</td></tr>`:""}</table>`:`<p class="note" style="margin:0">${msg}</p>`;
 ["c-year","c-month"].forEach(id=>$(id).addEventListener("change",()=>{CR.y=+$("c-year").value;CR.m=+$("c-month").value;renderCFS()}));
 $("c-print").addEventListener("click",()=>{if(!cfAuthed())return;flush();preparePrintHTML(`<div class="fin finpr"><h1 class="period-title">現金流量表 <small>${ymLabel(ymOf(CR.y,CR.m))}</small></h1>${$("cf-body").innerHTML}${prFoot("現金流量表")}</div>`,false);setTimeout(()=>window.print(),60)});
