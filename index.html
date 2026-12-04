@@ -359,6 +359,33 @@ body{background:var(--bg);color:var(--ink)}
 .fin .kpi.warnflag{border-color:#ecd29a}.fin .kpi.warnflag::after{background:var(--warn)}
 .fin .up{color:var(--up)}.fin .down{color:var(--down)}.fin .flat{color:var(--mut)}
 .fin .alerts{display:flex;flex-direction:column;gap:6px}
+/* 本月概況（2026-12-04） */
+.fin .ov .ph{margin-bottom:6px}
+.ov-lg{display:flex;gap:12px;align-items:center;font-size:12px;color:var(--mut)}.ov-lg i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:4px;vertical-align:middle}.ov-lg i.c{background:var(--s1)}.ov-lg i.p{background:#c5cad3}
+.ov-g{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:18px;align-items:center}
+@media (max-width:900px){.ov-g{grid-template-columns:1fr}}
+.ov-bars{display:flex;flex-direction:column;gap:7px}
+.ov-r{display:grid;grid-template-columns:104px minmax(60px,1fr) 104px 72px;gap:10px;align-items:center;font-size:13px}
+.ov-l{color:var(--tx2)}.ov-r b{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}.ov-r b.neg{color:var(--bad)}
+.ov-t{display:flex;flex-direction:column;gap:2px;padding:2px 0}
+.ov-b{display:block;height:9px;border-radius:0 4px 4px 0;min-width:1px}.ov-b.p{height:5px;background:#c5cad3}.ov-b.c{background:var(--s1)}
+.ov-b.neg{background:repeating-linear-gradient(135deg,var(--bad) 0 3px,#f3b9b9 3px 6px)}.ov-b.p.neg{background:#e8a9a9}
+.ov-m{font-size:12px;color:var(--mut);text-align:right;white-space:nowrap}.ov-m.up{color:var(--up)}.ov-m.dn{color:var(--down)}
+.ov-ps{display:flex;flex-direction:column;gap:8px;border-left:1px solid var(--line);padding-left:16px}
+@media (max-width:900px){.ov-ps{flex-direction:row;border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}.ov-ps .ov-p{flex:1}}
+.ov-p{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:baseline}.ov-p span{font-size:12px;color:var(--tx2)}.ov-p b{font-size:18px;text-align:right;font-variant-numeric:tabular-nums}
+.ov-p em{grid-column:1/-1;font-style:normal;font-size:11.5px;color:var(--mut);text-align:right}.ov-p em.up{color:var(--up)}.ov-p em.dn{color:var(--down)}
+.ov-p.flag b{color:var(--crit)}.ov-p.wflag b{color:var(--warn)}
+.ov-al{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.ov-al summary{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;cursor:pointer;list-style:none;font-size:13px}.ov-al summary::-webkit-details-marker{display:none}
+.ov-c{display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 3px;border-radius:999px;font-size:12px;background:var(--panel2);border:1px solid var(--line)}
+.ov-c i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;font-style:normal;font-size:11px;font-weight:700;color:#fff;background:var(--mut)}
+.ov-c.crit{background:var(--bad-bg);border-color:#f0c4c4}.ov-c.crit i{background:var(--crit)}
+.ov-c.warn{background:#fdf6e3;border-color:#efdca6}.ov-c.warn i{background:#e0a100}
+.ov-c.ok{background:var(--good-bg);border-color:#bfe0c4}.ov-c.ok i{background:var(--good)}
+.ov-more{margin-left:auto;font-size:12px;color:var(--gold)}.ov-al[open] .ov-more{font-size:0}.ov-al[open] .ov-more::after{content:"收合";font-size:12px}
+.ov-al .alerts{margin-top:10px}
+.exp-va{display:inline-block;margin-right:8px;padding:1px 7px;border-radius:999px;background:var(--early-bg);color:var(--early);font-size:11.5px;white-space:nowrap}
 .fin .alert{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:start;padding:9px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
 .fin .alert i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#0d0f13}
 .fin .alert.crit{border-color:#f0c4c4}.fin .alert.crit i{background:var(--crit);color:#fff}
@@ -581,6 +608,8 @@ body{background:var(--bg);color:var(--ink)}
 .fin .chkp .adj b.down{color:var(--down)}
 .fin .misslist{margin:0;padding-left:18px;line-height:1.9;color:var(--tx2);font-size:13px}
 .fin .mgrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fin .mgrid2{grid-template-columns:repeat(4,minmax(0,1fr))}.fin .mgrid2 div{padding:8px 10px}   /* 2026-12-04 精簡：4 欄，與賽事營運指標同高 */
+@media (max-width:1100px){.fin .mgrid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .fin .mgrid2 div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:help}
 .fin .mgrid2 span{display:block;font-size:12px;color:var(--tx2)}
 .fin .mgrid2 b{display:block;font:600 19px var(--f-num);margin-top:2px}
@@ -3735,7 +3764,7 @@ const saveVault=()=>store.set("vault",vault);
    cfg.catCap   {"YYYY-MM":{"館別":{"類別":上限}}}：某月某館改過就存該館完整對照，之後月份沿用；沒設定過用 DEF_CCAP；""＝不設上限
    請款申請 a.branch、零用金庫 e.branch＝請款所屬館別（舊資料沒有＝cfg.homeBranch）；a.pj、e.pj＝活動支出對應的活動專案 id
    超過上限只提醒，不擋申請與請款 */
-const VCAT_TREE=[["日常消耗品",["小水","高額水","牛奶","文具","藥品","衛生紙／垃圾袋／清潔用品","地墊／芳香劑"]],["器材費用"],["行銷支出"],["非常態人事支出"],["場館設備維修"],["活動支出"],["獎盃支出"],["固定費用",["租金","管理費","二代健保","稅金","車位租金","電信費","水電費"]],["其他雜支"]];
+const VCAT_TREE=[["日常消耗品",["小水","高額水","牛奶","文具","藥品","衛生紙／垃圾袋／清潔用品","地墊／芳香劑"]],["器材費用"],["行銷支出"],["非常態人事支出"],["場館設備維修"],["活動支出"],["獎盃支出"],["固定費用",["租金","管理費","二代健保","稅金","車位租金","電信費","電費","水費"]],["其他雜支"]];
 const VCATS2=VCAT_TREE.flatMap(([g,L])=>L?L.map(x=>g+"｜"+x):[g]);
 const DEF_CCAP={"日常消耗品｜小水":5000,"日常消耗品｜高額水":3000,"日常消耗品｜牛奶":2000,"日常消耗品｜文具":2000,"日常消耗品｜藥品":2000,"日常消耗品｜衛生紙／垃圾袋／清潔用品":3000,"器材費用":10000};
 const PJ_CAT="活動支出";
@@ -3871,7 +3900,7 @@ function renderApForm(){
 }
 function renderApBox(){
   const box=$("ap-box");if(!box)return;
-  if(noBud($("ap-cat").value)){box.innerHTML=`<div class="ar"><span class="ok">日常消耗品不計入授權預算，不需申請，請直接到零用金庫請款。</span><button class="btn sm" type="button" data-govault="1">前往零用金庫</button></div>`;return}
+  if(noBud($("ap-cat").value)){box.innerHTML=`<div class="ar"><span class="ok">${noBudN($("ap-cat").value)}不計入授權預算，不需申請，請直接到零用金庫請款。</span><button class="btn sm" type="button" data-govault="1">前往零用金庫</button></div>`;return}
   const m=($("ap-date").value||todayISO()).slice(0,7),req=$("ap-req").value,amt=num($("ap-amt").value);
   if(!req||req==="__new"){box.innerHTML=`<span class="mut">選擇請款人後，選他要使用哪一筆預算。</span>${capHTML({date:$("ap-date").value||todayISO(),branch:$("ap-br").value,cat:$("ap-cat").value,pj:APF.pj},amt,"","ap-pj")}`;return}
   const U=authUse(m),H=authHolders(req),all=[...H.own,...H.sup];
@@ -3897,7 +3926,7 @@ $("ap-form").addEventListener("click",e=>{if(e.target.closest("[data-govault]"))
   if(!req||req==="__new"){toast("請選擇請款人");return}if(!(amt>0)){toast("請輸入金額");return}
   if(m<authStart()){toast(`授權預算自 ${authStart().replace("-"," 年 ")} 月起適用`);return}
   const [hn,hr]=asplit(APF.hk);const P=authPlan(hn,hr,amt,m,APF.picks,authUse(m),req);
-  if(noBud($("ap-cat").value)){toast("日常消耗品不需申請，請直接到零用金庫請款");return}
+  if(noBud($("ap-cat").value)){toast(noBudN($("ap-cat").value)+"不需申請，請直接到零用金庫請款");return}
   if(P.short){toast("額度不足，無法送出："+P.err);return}
   const cat=$("ap-cat").value,branch=$("ap-br").value||cfg.homeBranch;
   if(cat===PJ_CAT&&!PJ.some(x=>x.id===APF.pj)){toast("活動支出請選擇活動專案");return}
@@ -3941,14 +3970,15 @@ $("ap-table").addEventListener("click",e=>{const b=e.target.closest("button");if
 
 /* ---------- 零用金庫請款：必須選已核准的申請（授權預算適用月份起） ---------- */
 // 2026-12-01：日常消耗品（含各小項）不計入授權預算，不需申請、不選預算，零用金庫直接請款（類別每月上限照常提醒）
-const noBud=cat=>/^日常消耗品/.test(String(cat||""));
+const noBud=cat=>/^(日常消耗品|固定費用)/.test(String(cat||""));   // 不計入授權預算的大類：日常消耗品；2026-12-04 加固定費用（租金、水電等）
+const noBudN=cat=>String(cat||"").split("｜")[0]||"此類別";
 let AUTHF={app:"",mode:"pre",hk:"",picks:[],pj:""};   // mode：pre＝先支出，同時建立待審核的請款申請（2026-12-03 起為預設）；app＝用事前核准的申請
 function renderAuthBox(){
   const box=$("vf-auth");if(!box)return;
   const date=$("vf-date").value||todayISO(),m=date.slice(0,7),amt=num($("vf-amt").value);
   if(m<authStart()){box.innerHTML=`<span class="mut">授權預算自 ${authStart().replace("-"," 年 ")} 月起適用，這筆不需要申請。</span>`;return}
   if(noBud($("vf-cat").value)&&!AUTHF.app){const req=$("vf-req").value;
-    box.innerHTML=`<div class="ar"><span class="ok">✓ 日常消耗品不計入授權預算，不需申請、不用選預算，直接按「新增紀錄」請款。</span></div>${capHTML({date,branch:(pByName(req)||{}).branch||cfg.homeBranch,cat:$("vf-cat").value},amt,"","")}`;return}
+    box.innerHTML=`<div class="ar"><span class="ok">✓ ${noBudN($("vf-cat").value)}不計入授權預算，不需申請、不用選預算、不用審核，直接按「新增紀錄」請款。</span></div>${capHTML({date,branch:(pByName(req)||{}).branch||cfg.homeBranch,cat:$("vf-cat").value},amt,"","")}`;return}
   const apps=AREQ.filter(a=>appStatus(a)==="已核准").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
   const npre=AREQ.filter(a=>a.pre&&appPaid(a)&&(a.status||"待審核")==="待審核").length;
   const tog=`<div class="seg seg3" style="margin-bottom:6px"><button type="button" data-vfmode="pre" class="${AUTHF.mode==="pre"?"on o":""}">先支出，再請款審核</button><button type="button" data-vfmode="app" class="${AUTHF.mode!=="pre"?"on o":""}">用事前核准的申請（${apps.length}）</button></div>${npre?` <span class="mut" style="font-size:12.5px">先支出待審核 ${npre} 筆 <button class="btn sm" type="button" data-goauth="1">查看</button></span>`:""}`;
@@ -4214,7 +4244,7 @@ $("v-form").addEventListener("click",e=>{
   const rec={id:uid(),seq:Date.now(),kind:vKind,date:$("vf-date").value||todayISO(),time:$("vf-time").value||nowTime(),
     cat:vKind==="count"?"":$("vf-cat").value,desc:$("vf-desc").value.trim(),amt,req:vKind==="count"?"":$("vf-req").value,hand:$("vf-hand").value};
   if(vKind==="out"&&!rec.req){toast("請選擇請款人");return}
-  if(vKind==="out"&&rec.date.slice(0,7)>=authStart()&&noBud(rec.cat)&&!AUTHF.app){rec.branch=(pByName(rec.req)||{}).branch||cfg.homeBranch}   // 日常消耗品：不扣預算（館別供類別上限計算）
+  if(vKind==="out"&&rec.date.slice(0,7)>=authStart()&&noBud(rec.cat)&&!AUTHF.app){rec.branch=(pByName(rec.req)||{}).branch||cfg.homeBranch}   // 日常消耗品、固定費用：不扣預算、不建立申請（館別供類別上限計算）
   else if(vKind==="out"&&rec.date.slice(0,7)>=authStart()){   // 授權預算：必須選已核准的申請；請款時才扣預算，額度不足要向上借足
     if(AUTHF.mode==="pre"){   // 先支後審：建立待審核申請（pre:true），金庫照常支出並扣預算
       const m=rec.date.slice(0,7),[hn,hr]=asplit(AUTHF.hk);if(!AUTHF.hk){toast("請選擇使用哪筆預算");return}
@@ -4319,7 +4349,7 @@ const VAULT_MAP={"獎盃支出":["直接營運成本","獎盃（獎池支付）"
   "日常消耗品｜小水":["其他營運費用","耗材"],"日常消耗品｜高額水":["其他營運費用","耗材"],"日常消耗品｜牛奶":["其他營運費用","耗材"],"日常消耗品｜文具":["其他營運費用","耗材"],"日常消耗品｜藥品":["其他營運費用","耗材"],"日常消耗品｜衛生紙／垃圾袋／清潔用品":["其他營運費用","耗材"],"日常消耗品｜地墊／芳香劑":["其他營運費用","耗材"],
   "固定費用｜電信費":["固定營業費用","電信費"],"固定費用｜租金":["固定營業費用","租金"],"固定費用｜管理費":["固定營業費用","管理費"],"固定費用｜二代健保":["固定營業費用","二代健保"],"固定費用｜稅金":["固定營業費用","稅金"],"固定費用｜車位租金":["固定營業費用","車位租金"],
   "固定費用｜租金／管理費／二代健保／稅金／車位租金":["固定營業費用","租金"],   // 2026-12-01 早期版本的合併類別，保留給已存的紀錄
- "固定費用｜水電費":["固定營業費用","水電（未分）"],"其他雜支":["其他營運費用","其他雜支"]};
+ "固定費用｜水電費":["固定營業費用","水電（未分）"],"固定費用｜電費":["固定營業費用","電費"],"固定費用｜水費":["固定營業費用","水費"],"其他雜支":["其他營運費用","其他雜支"]};
 let CACHE=null;
 const durOf=buy=>{const r=cfg.tlt.find(x=>num(x.buy)===num(buy));return r?num(r.dur):0};
 function derive(){
@@ -4518,6 +4548,17 @@ function finParts(){
     ${cur.capex?`<p class="note">本月另有資產購置 ${fmt(cur.capex)}，屬資本支出，不計入損益。</p>`:""}</div>`;
   const miss=missingFixed(plMemo(TX),p,b),est=miss.reduce((a,x)=>a+x.est,0),Rc=ratios(cur,miss),Rp=pv?ratios(prev,missingFixed(plMemo(TX),prevYM(p),b)):null;
   const ratHTML=`<div class="panel"><div class="ph"><h2>經營分析指標</h2><span class="sub">${est?`已把預估未入帳固定費用 ${fmt(est)} 計入損益兩平`:"占比以營業收入淨額為分母"}</span></div><div class="mgrid2">${RATIO_DEF.map(([lb,k,ds])=>`<div title="${esc(ds)}"><span>${lb}</span><b>${fmtR(k,Rc[k])}</b><em>${Rp?"上月 "+fmtR(k,Rp[k]):""}</em></div>`).join("")}</div></div>`;
+  /* 2026-12-04 本月概況：取代畫面上 8 格 KPI＋異常提示長清單（列印仍用 kpis／alerts） */
+  const OV=[["營業收入",cur.rev,pv&&pv.rev],["實際服務費收入",cur.svc,pv&&pv.svc],["總支出",cur.totalExp,pv&&pv.totalExp,1],["營業毛利",cur.gp,pv&&pv.gp],["營業利益",cur.op,pv&&pv.op],["本期淨利",cur.ni,pv&&pv.ni]];
+  const omx=Math.max(1,...OV.flatMap(r=>[Math.abs(r[1]||0),Math.abs(r[2]||0)]));
+  const ovMom=(c,o,exp)=>{if(!o)return `<span class="ov-m">—</span>`;const d=(c-o)/Math.abs(o)*100,good=exp?d<=0:d>=0;return `<span class="ov-m ${good?"up":"dn"}">${d>=0?"▲":"▼"} ${Math.abs(d).toFixed(1)}%</span>`};
+  const ovBar=(v,cls)=>`<span class="ov-b ${cls}${v<0?" neg":""}" style="width:${Math.abs(v||0)/omx*100}%"></span>`;
+  const ovRows=OV.map(([lb,c,o,exp])=>`<div class="ov-r" title="${lb}：本月 ${fmt(c)}${pv?"，上月 "+fmt(o):""}"><span class="ov-l">${lb}</span><span class="ov-t">${ovBar(c,"c")}${pv?ovBar(o,"p"):""}</span><b class="${c<0?"neg":""}">${fmt(c)}</b>${pv?ovMom(c,o,exp):`<span class="ov-m">—</span>`}</div>`).join("");
+  const ovPct=(lb,c,o,key)=>{const d=pv&&o!=null&&isFinite(o)&&c!=null&&isFinite(c)?(c-o):null;return `<div class="ov-p${key&&crit.has(key)?" flag":key&&warn.has(key)?" wflag":""}"><span>${lb}</span><b>${fpct(c)}</b><em class="${d==null?"":d>=0?"up":"dn"}">${d==null?"上月 —":(d>=0?"▲ ":"▼ ")+Math.abs(d).toFixed(1)+" 個百分點"}</em></div>`};
+  const As=A.slice().sort((x,y)=>ord[x.lv]-ord[y.lv]);
+  const ovAl=As.length?`<details class="ov-al"><summary><b>異常提示 ${As.length} 項</b>${As.map(a=>`<span class="ov-c ${a.lv}"><i>${a.lv==="info"?"i":"!"}</i>${esc(a.t)}</span>`).join("")}<span class="ov-more">展開說明</span></summary><div class="alerts">${As.map(a=>`<div class="alert ${a.lv}"><i>${a.lv==="info"?"i":"!"}</i><div><b>${a.t}</b><div class="d">${a.d}</div></div><span class="lv">${{crit:"嚴重",warn:"注意",info:"提醒"}[a.lv]}</span></div>`).join("")}</div><p class="note">與 ${ymLabel(pp)} 比較；門檻在「設定」調整</p></details>`:`<div class="ov-al ok"><span class="ov-c ok"><i>✓</i>本月沒有異常數字</span></div>`;
+  const overview=`<div class="panel ov"><div class="ph"><h2>本月概況</h2><span class="sub">${ymLabel(p)}${pv?" · 與 "+ymLabel(pp)+" 比較":""}</span><span class="sp"></span><span class="ov-lg"><i class="c"></i>本月${pv?`<i class="p"></i>上月`:""}</span></div>
+    <div class="ov-g"><div class="ov-bars">${ovRows}</div><div class="ov-ps">${ovPct("毛利率",cur.gm,pv&&pv.gm,"__gp")}${ovPct("營業利益率",cur.om,pv&&pv.om)}${ovPct("淨利率",cur.nm,pv&&pv.nm)}</div></div>${ovAl}</div>`;
   const months=[];let q=p;for(let i=0;i<6;i++){months.unshift(q);q=prevYM(q)}
   const series=months.map(mm=>{const x=PL(TX,mm,b);return {m:mm,net:x.net,ni:x.ni,n:x.n}});
   const trend=`<div class="panel"><div class="ph"><h2>近六個月趨勢</h2></div><div class="legend"><span><i style="background:var(--s1)"></i>營業收入淨額</span><span><i style="background:var(--s2)"></i>本期淨利</span></div><div class="chart" id="trend">${lineChart(series)}</div></div>`;
@@ -4529,12 +4570,12 @@ function finParts(){
     <div class="cf" style="grid-template-columns:1fr"><div><span>本期現金淨增減</span><b class="${cf.net<0?"down":""}">${fmt(cf.net)}</b></div></div></div>`;
   const em=eventMetrics(EV,p,b,"",cur);
   const evHTML=`<div class="panel"><div class="ph"><h2>賽事營運指標</h2><span class="sub">由日報場次自動計算</span><span class="sp"></span><button class="btn sm" type="button" data-go="events">查看明細</button></div>${metricsGrid(em)}</div>`;
-  return {TX,title,kpis,alerts,pl,ratHTML,trend,expHTML,cfHTML,evHTML,series,p};
+  return {TX,title,kpis,alerts,overview,pl,ratHTML,trend,expHTML,cfHTML,evHTML,series,p};
 }
 function renderFin(){
   const P=finParts();syncPLV();$("r-title").innerHTML=P.title;
   if(!P.TX.length){$("r-body").innerHTML=`<div class="empty-state"><p>還沒有任何財務資料。填寫「今日報表」後，營收、優惠、成本會自動出現在這裡；也可以到「設定」匯入 115 年歷史月結資料。</p><div class="btns"><button class="btn primary" type="button" data-go="settings">匯入歷史資料</button><button class="btn" type="button" data-go="day">去填今日報表</button><button class="btn" type="button" data-go="tx">新增交易</button></div></div>`+`<div style="margin-top:14px">${expInHTML(P.p)}</div>`;return}
-  $("r-body").innerHTML=`<div class="g2 even" style="margin-bottom:14px">${P.evHTML}${P.ratHTML}</div>`+P.kpis+`<div style="height:14px"></div>`+P.alerts+`<div class="g2" style="margin-top:14px"><div>${P.pl}</div><div>${lvHTML(P.p)}${expPieHTML(P.p)}</div></div><div class="g2 even">${expInHTML(P.p)}${P.cfHTML}</div>`;
+  $("r-body").innerHTML=P.overview+`<div class="g2 even" style="margin-top:14px">${P.evHTML}${P.ratHTML}</div><div class="g2" style="margin-top:14px"><div>${P.pl}</div><div>${lvHTML(P.p)}${expPieHTML(P.p)}</div></div><div class="g2 even">${expInHTML(P.p)}${P.cfHTML}</div>`;
   bindTrend(P.series);
 }
 /* ---------- 各項支出填寫（財務每月填金額；存成手動交易 fin:tx，欄位 exp="大項|小項"，計入損益） ---------- */
@@ -4558,14 +4599,17 @@ const expTx=(p,b,k)=>TXm.filter(t=>t.exp===k&&t.period===p&&(t.branch||cfg.homeB
 function expInHTML(p){
   if(!EXB||!cfg.branches.includes(EXB))EXB=FR.b||cfg.homeBranch;const b=EXB;
   const amt=k=>expTx(p,b,k).reduce((a,t)=>a+num(t.amt),0);
+  /* 2026-12-04 零用金庫已請款的同科目金額，顯示在對應列並計入小計（不寫入交易資料，避免重複） */
+  const VA={};allData().TX.filter(t=>t.src==="vault"&&t.period===p&&inBranch(t,b)).forEach(t=>{const m=EXREV[t.l1+"|"+t.l2];if(!m)return;const sub=(EXPC.find(c=>c[0]===m[0])||[,[]])[1];const k=m[0]+"|"+(sub.includes(m[1])?m[1]:"");VA[k]=(VA[k]||0)+signed(t)});
+  const va=k=>Math.round(VA[k]||0),vaTag=k=>va(k)?`<small class="exp-va" title="零用金庫已請款，已自動計入損益，不用再填">零用金庫 ${fmt(va(k))}</small>`:"";
   const inp=(k,ph)=>{const v=amt(k);return `<input class="in n" inputmode="numeric" data-exk="${esc(k)}" value="${v||""}" placeholder="${ph||"0"}" style="width:120px;text-align:right">`};
-  let all=0;const rows=EXPC.map(([g,subs])=>{const tot=amt(g+"|")+subs.reduce((a,x)=>a+amt(g+"|"+x),0);all+=tot;
+  let all=0;const rows=EXPC.map(([g,subs])=>{const tot=amt(g+"|")+va(g+"|")+subs.reduce((a,x)=>a+amt(g+"|"+x)+va(g+"|"+x),0);all+=tot;
     const sup=subs.includes("支援薪資")?(()=>{const a=(PL(allData().TX.filter(t=>t.src==="daily"),p,b).L["直接營運成本"]["非常態人事"]||0);return a?`<small style="color:var(--warn);margin-left:6px">日報人力支援已自動入帳 ${fmt(a)}，不用重複填</small>`:""})():"";
-    return `<tr class="exg"><td><b>${g}</b>${subs.length?` <small style="color:var(--tx2)">${subs.length} 個小項</small>`:""}</td><td class="r">${subs.length?`<span style="font-size:11.5px;color:var(--tx2);margin-right:6px">未分小項</span>`:""}${inp(g+"|",subs.length?"":"0")}</td><td class="r"><b>${tot?fmt(tot):"—"}</b></td></tr>`
-      +subs.map(x=>`<tr><td style="padding-left:22px">${x}${x==="支援薪資"?sup:""}</td><td class="r">${inp(g+"|"+x)}</td><td class="r" style="color:var(--tx2)">${amt(g+"|"+x)?fmt(amt(g+"|"+x)):""}</td></tr>`).join("")}).join("");
+    return `<tr class="exg"><td><b>${g}</b>${subs.length?` <small style="color:var(--tx2)">${subs.length} 個小項</small>`:""}</td><td class="r">${vaTag(g+"|")}${subs.length?`<span style="font-size:11.5px;color:var(--tx2);margin-right:6px">未分小項</span>`:""}${inp(g+"|",subs.length?"":"0")}</td><td class="r"><b>${tot?fmt(tot):"—"}</b></td></tr>`
+      +subs.map(x=>{const k=g+"|"+x,t=amt(k)+va(k);return `<tr><td style="padding-left:22px">${x}${x==="支援薪資"?sup:""}</td><td class="r">${vaTag(k)}${inp(k)}</td><td class="r" style="color:var(--tx2)">${t?fmt(t):""}</td></tr>`}).join("")}).join("");
   return `<div class="panel" id="exp-in"><div class="ph"><h2>各項支出填寫</h2><span class="sub">${ymLabel(p)} · 填完離開欄位即存檔，計入損益表</span><span class="sp"></span><select class="in" id="exp-br" style="width:auto">${branchOpts(b)}</select></div>
     <div class="tbl-wrap"><table class="lst exp-t"><tr><th>項目</th><th class="r">金額</th><th class="r">小計</th></tr>${rows}<tr class="exg"><td><b>合計</b></td><td></td><td class="r"><b>${fmt(all)}</b></td></tr></table></div>
-    <p class="note">小項可不分，直接填在大項的「未分小項」。這裡的金額會記在「交易資料」（${ymLabel(p)}，付款日期預設月底，可到交易資料修改）。零用金庫、日報已記的支出會自動入帳，不用在這裡重複填。</p></div>`}
+    <p class="note">小項可不分，直接填在大項的「未分小項」。這裡的金額會記在「交易資料」（${ymLabel(p)}，付款日期預設月底，可到交易資料修改）。零用金庫、日報已記的支出會自動入帳，不用在這裡重複填；零用金庫已請款的金額會標示在該列並計入小計。</p></div>`}
 /* ---------- 支出結構：依「各項支出填寫」的大項分組（直接營運成本另成一組）；金額＝填寫的金額＋零用金庫、日報、交易資料已入帳的同科目費用 ---------- */
 const EXG=[["直接營運成本","#257de0"],["人事","#f47230"],["行銷支出","#00b894"],["固定支出","#f2a600"],["日常消耗品","#ee7fac"],["器材添購","#008a17"],["系統費用","#6a4ce2"],["其他雜支","#9aa1ad"]];
 const EXREV={"固定營業費用|正職薪資":["人事","當月薪資"],"固定營業費用|PT 薪資":["人事","PT 薪資"],"固定營業費用|獎金":["人事","獎金"],"固定營業費用|員工福利":["人事","員工聚餐"],"直接營運成本|非常態人事":["人事","支援薪資"],
