@@ -385,6 +385,28 @@ body{background:var(--bg);color:var(--ink)}
 .ov-c.ok{background:var(--good-bg);border-color:#bfe0c4}.ov-c.ok i{background:var(--good)}
 .ov-more{margin-left:auto;font-size:12px;color:var(--gold)}.ov-al[open] .ov-more{font-size:0}.ov-al[open] .ov-more::after{content:"收合";font-size:12px}
 .ov-al .alerts{margin-top:10px}
+/* 現金流量表登入＋現金流水帳（2026-12-04） */
+.cf-login{max-width:520px}.cf-lf{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.cf-who{font-size:13px;color:var(--tx2);margin-right:6px}
+.cl{margin-bottom:14px}
+.cl-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+@media (max-width:900px){.cl-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cl-sum>div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+.cl-sum span{display:block;font-size:12px;color:var(--tx2)}.cl-sum small{color:var(--mut)}
+.cl-sum b{display:block;font:600 20px var(--f-num);font-variant-numeric:tabular-nums}.cl-sum em{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
+.cl-sum .bk b{color:#3a6fb6}.cl-sum .ac b{color:#c46a1c}.cl-sum .df b{color:var(--bad)}
+.cl-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.8fr);gap:10px}
+@media (max-width:1100px){.cl-g{grid-template-columns:1fr}}
+.cl-col{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.cl-col h3{margin:0;padding:7px 10px;font-size:13.5px;display:flex;justify-content:space-between}.cl-col h3 small{font:600 13px var(--f-num)}
+.cl-col.ci h3{background:#dbe8f6}.cl-col.co h3{background:#fbe5cf}.cl-col.cd h3{background:#6aa84f;color:#fff}
+.cl-col .lst{margin:0}.cl-col .lst td,.cl-col .lst th{font-size:12.5px;padding:5px 8px}
+.cl-col .nt{color:var(--tx2);position:relative;padding-right:26px}
+.cl-src{font-size:10.5px;padding:0 5px;border-radius:4px;background:var(--early-bg);color:var(--early);white-space:nowrap}
+.cl-x{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mut);cursor:pointer;font-size:14px;white-space:nowrap}.cl-x[data-armed="1"]{color:var(--bad);font-size:11.5px;background:var(--card)}
+.cl-rem{display:flex;justify-content:space-between;padding:8px 10px;background:#d9ead3;font-size:13px}.cl-rem b{font:600 14px var(--f-num)}
+.cl-form{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.cl-fr{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:8px}
 .exp-va{display:inline-block;margin-right:8px;padding:1px 7px;border-radius:999px;background:var(--early-bg);color:var(--early);font-size:11.5px;white-space:nowrap}
 .fin .alert{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:start;padding:9px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
 .fin .alert i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#0d0f13}
@@ -1373,8 +1395,10 @@ body{background:var(--bg);color:var(--ink)}
       <label class="f"><span>年份</span><select class="in" id="c-year"></select></label>
       <label class="f"><span>月份</span><select class="in" id="c-month"></select></label>
       <span class="sp"></span>
+      <span id="cfl-who"></span>
       <button class="btn primary" type="button" id="c-print">列印</button>
     </div>
+    <div id="cl-body"></div>
     <div id="cf-body"></div>
   </section>
 
@@ -1501,6 +1525,10 @@ body{background:var(--bg);color:var(--ink)}
     <div class="card cloud-card" id="sheet-card">
       <div class="card-h"><h2>試算表備份</h2><span class="spacer"></span><span id="sh-state"></span></div>
       <div id="sh-body"></div>
+    </div>
+    <div class="card" id="cfpw-card">
+      <div class="card-h"><h2>現金流量表登入密碼</h2><span class="sub">只有下列人員能開啟「現金流量表」頁</span></div>
+      <div id="cfpw-body"></div>
     </div>
     <div class="grid3">
       <div class="card">
@@ -2096,7 +2124,7 @@ $("h-csv").addEventListener("click",()=>{
 });
 
 /* ================= 設定 ================= */
-function renderSettings(){
+function renderSettings(){renderCFPw();
   const row=(key,r,i)=>{const bad=num(r.buy)&&num(r.pool)+num(r.fee)!==num(r.buy);
     return `<tr class="${bad?"bad":""}"><td><input class="in n" data-ref="${key}.${i}.buy" value="${esc(r.buy)}" inputmode="numeric"></td><td><input class="in n" data-ref="${key}.${i}.pool" value="${esc(r.pool)}" inputmode="numeric"></td><td><input class="in n" data-ref="${key}.${i}.fee" value="${esc(r.fee)}" inputmode="numeric"></td>${key==="tlt"?`<td><input class="in n" data-ref="${key}.${i}.dur" value="${esc(r.dur??"")}" inputmode="numeric"></td>`:""}<td class="x"><button type="button" class="icon-x" data-delref="${key}.${i}" aria-label="刪除">×</button></td></tr>`};
   $("ref-tlt").innerHTML=cfg.tlt.map((r,i)=>row("tlt",r,i)).join("");
@@ -2128,7 +2156,7 @@ setv.addEventListener("click",e=>{
 $("ref-reset").addEventListener("click",()=>{cfg.tlt=clone(DEF_TLT);cfg.mttList=clone(DEF_MTT);cfg.names=DEF_NAMES.slice();saveCfg();renderSettings();toast("對照表已還原預設")});
 $("bk-export").addEventListener("click",()=>{
   flush();const days={};store.days().forEach(x=>days[x]=store.get("day:"+x));
-  download(`營運管理系統備份_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST}}),"application/json");
+  download(`營運管理系統備份_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,cash:CASH,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST}}),"application/json");
   toast("備份已下載");
 });
 $("bk-file").addEventListener("change",e=>{
@@ -2142,6 +2170,7 @@ $("bk-file").addEventListener("change",e=>{
       if(Array.isArray(j.supx)){SUPX=j.supx;store.set("supx",SUPX)}
       if(Array.isArray(j.supbk)){SUPBK=j.supbk;saveBK()}
       if(Array.isArray(j.authreq)){AREQ=j.authreq;saveAREQ()}
+      if(Array.isArray(j.cash)){CASH=j.cash;saveCASH()}
       if(j.sched)Object.entries(j.sched).forEach(([m,v])=>{if(v&&v.people)store.set("sched:"+m,v)});
       if(j.fin){TXm=j.fin.tx||[];EVm=j.fin.ev||[];OVR=j.fin.ovr||{};EVMETA=j.fin.evmeta||{};XF=j.fin.xfer||[];RCV=j.fin.recv||[];CLOSE=j.fin.close||{};OPEN=j.fin.open||null;HIST=j.fin.hist||{months:{}};saveTXm();saveEVm();saveOVR();saveEVMETA();saveXF();saveRCV();saveCLOSE();saveOPEN();saveHIST()}
       D=loadDay(D.date);renderSettings();toast(`已還原 ${n} 天報表`)}
@@ -4779,10 +4808,107 @@ $("b-print").addEventListener("click",()=>{flush();preparePrintHTML(`<div class=
 
 /* ---------- 現金流量表 ---------- */
 const CR={y:null,m:null};
+/* ================= 現金流量表：登入（2026-12-04） =================
+   只有 CF_USERS 能開啟現金流量表頁。密碼不寫在程式裡：在「設定 → 現金流量表登入密碼」設定，
+   存成 cfg.cfPw={姓名:SHA-256(“ctp-cf|姓名|密碼”)}（經 Firebase 同步，只有雲端成員可讀）。
+   登入狀態只存在這個分頁（sessionStorage），關閉分頁或按「登出」即失效。
+   注意：這是畫面鎖，不是真正的權限控管——懂程式的人仍可從瀏覽器資料看到金額。 */
+const CF_USERS=["七七","子皓","振申","鴨子","偉德","NO哥"];
+let CFU=(()=>{try{return sessionStorage.getItem("ctp-cf-u")||""}catch(e){return ""}})();
+const cfPw=()=>cfg.cfPw||{};
+const cfAuthed=()=>!!CFU&&CF_USERS.includes(CFU)&&!!cfPw()[CFU];
+async function cfHash(name,pw){const b=new TextEncoder().encode("ctp-cf|"+name+"|"+pw);const h=await crypto.subtle.digest("SHA-256",b);return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function cfSetU(u){CFU=u;try{u?sessionStorage.setItem("ctp-cf-u",u):sessionStorage.removeItem("ctp-cf-u")}catch(e){}}
+function cfGate(){$("cfl-who").innerHTML="";$("c-year").disabled=$("c-month").disabled=$("c-print").disabled=true;$("cl-body").innerHTML="";
+  const set=CF_USERS.filter(n=>cfPw()[n]);
+  $("cf-body").innerHTML=`<div class="panel cf-login"><div class="ph"><h2>🔒 現金流量表需要登入</h2></div>
+    ${set.length?`<p class="note" style="margin:0 0 10px">只有 ${CF_USERS.join("、")} 可以檢視。</p>
+    <div class="cf-lf"><label class="f"><span>姓名</span><select class="in" id="cfl-u">${set.map(n=>`<option>${esc(n)}</option>`).join("")}</select></label>
+    <label class="f"><span>密碼</span><input class="in" id="cfl-p" type="password" autocomplete="current-password"></label>
+    <button class="btn primary" type="button" id="cfl-go">登入</button></div>`
+    :`<p class="note" style="margin:0">尚未設定登入密碼。請先到「設定 → 現金流量表登入密碼」替 ${CF_USERS.join("、")} 設定密碼。</p><button class="btn sm" type="button" data-go="settings" style="margin-top:8px">前往設定</button>`}</div>`}
+async function cfLogin(){const u=$("cfl-u").value,pw=$("cfl-p").value;if(!pw){toast("請輸入密碼");return}
+  if(await cfHash(u,pw)===cfPw()[u]){cfSetU(u);toast(`${u} 已登入`);renderCFS()}else{toast("密碼錯誤");$("cfl-p").value="";$("cfl-p").focus()}}
+document.addEventListener("click",e=>{if(e.target.id==="cfl-go")cfLogin();if(e.target.id==="cf-logout"){cfSetU("");renderCFS();toast("已登出")}});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="cfl-p")cfLogin()});
+function renderCFPw(){const box=$("cfpw-body");if(!box)return;const P=cfPw(),auth=cfAuthed(),canN=n=>!P[n]||auth;   // 未設定的人可直接設定；已設定的要先登入才能改
+  box.innerHTML=(auth||!CF_USERS.some(n=>P[n])?"":`<p class="note" style="margin:0 0 8px">已設定的密碼要修改，請先到「現金流量表」頁用其中一人登入。請盡快把 6 個人都設定好。</p>`)+`<table class="lst"><tr><th>姓名</th><th>狀態</th><th>新密碼</th><th></th></tr>${CF_USERS.map(n=>`<tr><td>${esc(n)}</td><td>${P[n]?'<span class="ok">已設定</span>':'<span class="mut">未設定</span>'}</td><td><input class="in" type="password" autocomplete="new-password" data-cfpw="${esc(n)}" style="width:140px"${canN(n)?"":" disabled"}></td><td>${canN(n)?`<button class="btn sm" type="button" data-cfpwsave="${esc(n)}">儲存</button>`:""}</td></tr>`).join("")}</table>
+  <p class="note">密碼加密後經雲端同步，程式碼裡沒有密碼。登入只在該分頁有效，關閉分頁或按「登出」即失效。這是畫面鎖：可防止一般人看到，但不是銀行等級的權限控管。</p>`}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-cfpwsave]");if(!b)return;const n=b.dataset.cfpwsave;
+  if(cfPw()[n]&&!cfAuthed()){toast("請先到現金流量表頁登入");return}
+  const inp=document.querySelector(`[data-cfpw="${CSS.escape(n)}"]`);const pw=inp?inp.value.trim():"";if(pw.length<4){toast("密碼至少 4 碼");return}
+  cfg.cfPw=Object.assign({},cfPw(),{[n]:await cfHash(n,pw)});saveCfg();renderCFPw();toast(`已設定 ${n} 的密碼`)});
+
+/* ================= 現金流水帳（2026-12-04，仿試算表「現金流量表」） =================
+   store「cash」＝[{id,date,kind,amt,cat,desc,note,front,back,reason,by,createdAt}]
+   kind：start＝起始金額（帳上餘額從這天起重設）、in＝其他收入、out＝其他現金支出、draw＝NO哥取款、count＝盤點（front 櫃台金庫、back 後方金庫、reason 差額原因）
+   自動帶入：每日營收＝日報實際點收（compute().counted；沒點收時＝本日實得＋大祕寶提撥）−補充零用金（那部分本來就是金庫的錢）；零用金庫「請款」紀錄全部列入支出（補充、盤點是金庫內部移動，不列）。 */
+let CASH=store.get("cash")||[],CASHK="out";
+const saveCASH=()=>store.set("cash",CASH);
+const CASHKN={out:"現金支出",in:"其他收入",draw:"NO哥取款",count:"盤點",start:"起始金額"};
+function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.round(R.counted-(R.E.petty||0)),est:!R.hasCount,petty:R.E.petty||0}}   // counted：實際點收（錯帳明細模式＝實得＋大祕寶＋錯帳）}
+function cashEvents(){const ev=[];
+  store.days().forEach(x=>{if(isHist(x))return;const r=cashDayRev(x);if(r.amt)ev.push({date:x,o:1,kind:"rev",amt:r.amt,est:r.est,petty:r.petty})});
+  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date))ev.push({date:e.date,o:2,kind:"vault",amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
+  CASH.forEach(c=>ev.push(Object.assign({o:c.kind==="start"?0:c.kind==="count"?9:3,src:"m"},c)));
+  return ev.sort((a,b)=>a.date===b.date?a.o-b.o:a.date<b.date?-1:1)}
+function cashBal(upTo){let bal=null;const E=cashEvents();E.forEach(e=>{if(e.date>upTo)return;
+  if(e.kind==="start")bal=num(e.amt);else if(bal==null)return;else if(e.kind==="rev"||e.kind==="in")bal+=num(e.amt);else if(e.kind==="vault"||e.kind==="out"||e.kind==="draw")bal-=num(e.amt);
+  if(e.kind==="count")e.book=bal});return {bal,E}}
+function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
+  const {bal:bEnd,E}=cashBal(end<today?end:today);const inM=e=>e.date>=start&&e.date<=end;
+  const st=E.filter(e=>e.kind==="start"),startM=st.filter(inM).slice(-1)[0];
+  const open=startM?num(startM.amt):(()=>{const b=cashBal(monthEnd(prevYM(p))).bal;return b})();
+  const revs=E.filter(e=>inM(e)&&(e.kind==="rev"||e.kind==="in")),outs=E.filter(e=>inM(e)&&(e.kind==="vault"||e.kind==="out")),draws=E.filter(e=>inM(e)&&e.kind==="draw");
+  const cnt=E.filter(e=>e.kind==="count"&&e.date<=end).slice(-1)[0];
+  const act=cnt?num(cnt.front)+num(cnt.back):null,diff=cnt&&cnt.book!=null?act-cnt.book:null;
+  const sum=a=>a.reduce((x,e)=>x+num(e.amt),0);
+  const del=e=>e.src==="m"?`<button class="cl-x" type="button" data-cashdel="${e.id}" title="刪除">×</button>`:"";
+  const dd=x=>x.slice(5).replace("-","/");
+  const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"&&e.petty?`<small class="mut">已扣補充零用金 ${fmt(e.petty)}</small>`:esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const outRows=outs.map(e=>`<tr><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
+  const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat(["其他現金支出"]);
+  const form=`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
+    <div class="cl-fr"><label class="f"><span>日期</span><input class="in" type="date" id="cl-date" value="${today.startsWith(p)?today:end}"></label>
+    ${k==="count"?`<label class="f"><span>櫃台金庫</span><input class="in n" id="cl-front" inputmode="numeric"></label><label class="f"><span>後方金庫</span><input class="in n" id="cl-back" inputmode="numeric"></label><label class="f" style="flex:1"><span>差額原因</span><input class="in" id="cl-reason" placeholder="例如：換錢"></label>`
+    :`${k==="out"?`<label class="f"><span>支出分類</span><select class="in" id="cl-cat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`:""}
+      <label class="f" style="flex:1"><span>${k==="start"?"說明":"項目"}</span><input class="in" id="cl-desc" placeholder="${k==="start"?"例如：12/1 帳上現金":k==="draw"?"用途（可不填）":"例如：千萬賽獎盃"}"></label>
+      <label class="f"><span>金額</span><input class="in n" id="cl-amt" inputmode="numeric"></label>
+      <label class="f"><span>備註</span><input class="in" id="cl-note"></label>`}
+    <button class="btn primary" type="button" id="cl-add">新增</button></div>
+    <p class="note" style="margin:4px 0 0">${{out:"零用金庫的請款會自動列入，不用在這裡重填；這裡只記沒有經過零用金庫的現金支出。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"從這天起，帳上現金以這個金額重新計算（第一次使用、或對帳後重設）。"}[k]}</p></div>`;
+  $("cl-body").innerHTML=`<div class="panel cl"><div class="ph"><h2>現金流水帳</h2><span class="sub">${ymLabel(p)} · 日報營收、零用金庫請款自動帶入</span></div>
+    ${open==null&&!startM?`<div class="ar"><span class="ng">尚未設定起始金額。</span>請在下方選「起始金額」，輸入開始記帳那天的帳上現金。</div>`:""}
+    <div class="cl-sum">
+      <div><span>本月起始金額</span><b>${open==null?"—":fmt(open)}</b></div>
+      <div class="bk"><span>帳上現金餘額 <small>${end<today?"月底":"今天"}</small></span><b>${bEnd==null?"—":fmt(bEnd)}</b></div>
+      <div class="ac"><span>實際餘額 <small>${cnt?dd(cnt.date)+" 盤點":"尚未盤點"}</small></span><b>${act==null?"—":fmt(act)}</b>${cnt?`<em>櫃台 ${fmt(num(cnt.front))}｜後方 ${fmt(num(cnt.back))}</em>`:""}</div>
+      <div class="${diff?"df":""}"><span>差額 <small>實際 − 帳上</small></span><b>${diff==null?"—":fmt(diff)}</b>${cnt&&cnt.reason?`<em>原因：${esc(cnt.reason)}</em>`:""}</div>
+    </div>
+    <div class="cl-g">
+      <div class="cl-col ci"><h3>收入 <small>${fmt(sum(revs))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th>項目</th><th class="r">金額</th><th>備註</th></tr>${revRows||`<tr><td colspan="4" class="mut">本月沒有收入</td></tr>`}</table></div></div>
+      <div class="cl-col co"><h3>支出 <small>${fmt(sum(outs))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th>支出分類</th><th>項目</th><th class="r">金額</th><th>備註</th></tr>${outRows||`<tr><td colspan="5" class="mut">本月沒有支出</td></tr>`}</table></div></div>
+      <div class="cl-col cd"><h3>NO哥取款 <small>${fmt(sum(draws))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th class="r">金額</th><th>備註</th></tr>${drawRows||`<tr><td colspan="3" class="mut">本月沒有取款</td></tr>`}</table></div>
+        <div class="cl-rem"><span>剩餘（帳上現金）</span><b>${bEnd==null?"—":fmt(bEnd)}</b></div></div>
+    </div>${form}</div>`}
+document.addEventListener("click",e=>{
+  const kb=e.target.closest("[data-cashk]");if(kb){CASHK=kb.dataset.cashk;renderCFS();return}
+  const dl=e.target.closest("[data-cashdel]");if(dl){if(!cfAuthed())return;const i=CASH.findIndex(x=>x.id===dl.dataset.cashdel);if(i<0)return;
+    if(dl.dataset.armed!=="1"){dl.dataset.armed="1";dl.textContent="確定刪除？";setTimeout(()=>{if(dl.isConnected){dl.dataset.armed="";dl.textContent="×"}},3000);return}
+    CASH.splice(i,1);saveCASH();renderCFS();toast("已刪除");return}
+  if(e.target.id!=="cl-add"||!cfAuthed())return;
+  const k=CASHK,date=$("cl-date").value||todayISO(),rec={id:uid(),date,kind:k,by:CFU,createdAt:Date.now()};
+  if(k==="count"){if(!$("cl-front").value.trim()&&!$("cl-back").value.trim()){toast("請輸入金庫實點金額");return}rec.front=num($("cl-front").value);rec.back=num($("cl-back").value);rec.reason=$("cl-reason").value.trim()}
+  else{rec.amt=num($("cl-amt").value);if(!$("cl-amt").value.trim()||(k!=="start"&&rec.amt<=0)){toast("請輸入金額");return}rec.desc=$("cl-desc").value.trim();rec.note=$("cl-note").value.trim();if(k==="out")rec.cat=$("cl-cat").value}
+  CASH.push(rec);saveCASH();renderCFS();toast(`已新增${CASHKN[k]}`)});
+
 function renderCFS(){
+  if(!cfAuthed()){cfGate();return}
+  $("cfl-who").innerHTML=`<span class="cf-who">🔓 ${esc(CFU)}</span><button class="btn sm" type="button" id="cf-logout">登出</button>`;$("c-year").disabled=$("c-month").disabled=$("c-print").disabled=false;
   const D0=allData();initFR(D0.TX);if(CR.y==null){CR.y=FR.y;CR.m=FR.m}
   $("c-year").innerHTML=yearOpts(D0.TX,CR.y);$("c-month").innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}"${i+1===CR.m?" selected":""}>${i+1} 月</option>`).join("");
-  const p=ymOf(CR.y,CR.m);const cf=CF(D0,p,"");
+  const p=ymOf(CR.y,CR.m);const cf=CF(D0,p,"");renderCash(p);
   const M=movements(D0.TX,D0.extra);const b0=OPEN&&p>=OPEN.month?fundBal(M,monthEnd(prevYM(p))):null,b1=OPEN&&p>=OPEN.month?fundBal(M,monthEnd(p)):null;
   if(b0&&p===OPEN.month)["counter","vault","bank"].forEach(k=>b0[k]=num(OPEN[k])),b0.total=num(OPEN.counter)+num(OPEN.vault)+num(OPEN.bank);
   const sec=(t,key,code)=>{const o=cf.grp[key];const ks=Object.keys(o).sort((a,b)=>o[b]-o[a]);
@@ -4805,7 +4931,7 @@ function renderCFS(){
 }
 const cfList=(arr,msg)=>arr.length?`<table class="lst"><tr><th>付款日</th><th>歸屬</th><th>科目</th><th>項目</th><th class="r">金額</th></tr>${arr.slice(0,15).map(t=>`<tr><td>${t.paydate?t.paydate.slice(5).replace("-","/"):"<span style='color:var(--warn)'>未付</span>"}</td><td>${+t.period.slice(5)} 月</td><td>${esc(t.l2)}</td><td>${esc(t.item||"")}</td><td class="r">${t.dir==="in"?"＋":"−"}${fmt(num(t.amt))}</td></tr>`).join("")}${arr.length>15?`<tr><td colspan="5" style="color:var(--mut);text-align:center">另有 ${arr.length-15} 筆</td></tr>`:""}</table>`:`<p class="note" style="margin:0">${msg}</p>`;
 ["c-year","c-month"].forEach(id=>$(id).addEventListener("change",()=>{CR.y=+$("c-year").value;CR.m=+$("c-month").value;renderCFS()}));
-$("c-print").addEventListener("click",()=>{flush();preparePrintHTML(`<div class="fin finpr"><h1 class="period-title">現金流量表 <small>${ymLabel(ymOf(CR.y,CR.m))}</small></h1>${$("cf-body").innerHTML}${prFoot("現金流量表")}</div>`,false);setTimeout(()=>window.print(),60)});
+$("c-print").addEventListener("click",()=>{if(!cfAuthed())return;flush();preparePrintHTML(`<div class="fin finpr"><h1 class="period-title">現金流量表 <small>${ymLabel(ymOf(CR.y,CR.m))}</small></h1>${$("cf-body").innerHTML}${prFoot("現金流量表")}</div>`,false);setTimeout(()=>window.print(),60)});
 
 /* ---------- 資金與月結 ---------- */
 let FM=null;
@@ -5353,6 +5479,7 @@ function changed(keys){
     else if(k==="supx")SUPX=store.get("supx")||[];
     else if(k==="supbk")SUPBK=store.get("supbk")||[];
     else if(k==="authreq")AREQ=store.get("authreq")||[];
+    else if(k==="cash")CASH=store.get("cash")||[];
     else if(k==="day:"+D.date)day=true;
   });
   if(day&&!saveTimer)D=loadDay(D.date);
