@@ -3799,13 +3799,13 @@ const saveVault=()=>store.set("vault",vault);
    cfg.catCap   {"YYYY-MM":{"館別":{"類別":上限}}}：某月某館改過就存該館完整對照，之後月份沿用；沒設定過用 DEF_CCAP；""＝不設上限
    請款申請 a.branch、零用金庫 e.branch＝請款所屬館別（舊資料沒有＝cfg.homeBranch）；a.pj、e.pj＝活動支出對應的活動專案 id
    超過上限只提醒，不擋申請與請款 */
-const VCAT_TREE=[["未請款餐費"],["日常消耗品",["小水","高額水","牛奶","文具","藥品","衛生紙／垃圾袋／清潔用品","地墊／芳香劑"]],["器材費用"],["行銷支出"],["非常態人事支出"],["場館設備維修"],["活動支出"],["獎盃支出"],["固定費用",["租金","管理費","二代健保","稅金","車位租金","電信費","電費","水費"]],["其他雜支"]];
-const VCATS2=VCAT_TREE.flatMap(([g,L])=>L?L.map(x=>g+"｜"+x):[g]);
+const VCAT_TREE=[["未請款餐費"],["日常消耗品",["小水","高額水","牛奶","文具","藥品","衛生紙／垃圾袋／清潔用品","地墊／芳香劑"]],["器材費用"],["行銷支出"],["非常態人事支出"],["場館設備維修"],["活動支出"],["獎盃支出"],["固定費用",["租金","管理費","二代健保","稅金","車位租金","電信費","電費","水費"]],["其他雜支",["逾期請款之餐費"],1]];   // 第三欄 1＝大項本身也可選（2026-12-04 其他雜支新增小項）
+const VCATS2=VCAT_TREE.flatMap(([g,L,self])=>L?(self?[g]:[]).concat(L.map(x=>g+"｜"+x)):[g]);
 const DEF_CCAP={"日常消耗品｜小水":5000,"日常消耗品｜高額水":3000,"日常消耗品｜牛奶":2000,"日常消耗品｜文具":2000,"日常消耗品｜藥品":2000,"日常消耗品｜衛生紙／垃圾袋／清潔用品":3000,"器材費用":10000};
 const PJ_CAT="活動支出";
 function catOpts(sel,ph){
   const o=c=>`<option value="${esc(c)}"${c===sel?" selected":""}>${esc(c.includes("｜")?c.split("｜")[1]:c)}</option>`;
-  return (ph?`<option value=""${sel?"":" selected"}>${esc(ph)}</option>`:"")+(sel&&!VCATS2.includes(sel)?`<option value="${esc(sel)}" selected>${esc(sel)}</option>`:"")+VCAT_TREE.map(([g,L])=>L?`<optgroup label="${esc(g)}">${L.map(x=>o(g+"｜"+x)).join("")}</optgroup>`:o(g)).join("")}
+  return (ph?`<option value=""${sel?"":" selected"}>${esc(ph)}</option>`:"")+(sel&&!VCATS2.includes(sel)?`<option value="${esc(sel)}" selected>${esc(sel)}</option>`:"")+VCAT_TREE.map(([g,L,self])=>L?(self?o(g)+L.map(x=>{const c=g+"｜"+x;return `<option value="${esc(c)}"${c===sel?" selected":""}>　└ ${esc(x)}</option>`}).join(""):`<optgroup label="${esc(g)}">${L.map(x=>o(g+"｜"+x)).join("")}</optgroup>`):o(g)).join("")}
 const brOf=e=>cfg.branches.includes(e&&e.branch)?e.branch:cfg.homeBranch;
 function catCapM(m){const B=cfg.catCap||{};const ks=Object.keys(B).filter(k=>k<=m).sort();return ks.length?B[ks[ks.length-1]]:{}}
 function catCapRaw(b,c,m){const x=catCapM(m)[b];return x&&(c in x)?x[c]:DEF_CCAP[c]}
@@ -4005,11 +4005,24 @@ $("ap-table").addEventListener("click",e=>{const b=e.target.closest("button");if
 
 /* ---------- 零用金庫請款：必須選已核准的申請（授權預算適用月份起） ---------- */
 // 2026-12-01：日常消耗品（含各小項）不計入授權預算，不需申請、不選預算，零用金庫直接請款（類別每月上限照常提醒）
-const noBud=cat=>/^(日常消耗品|固定費用|未請款餐費)/.test(String(cat||""));   // 不計入授權預算的大類：日常消耗品；2026-12-04 加固定費用（租金、水電等）
-const noBudN=cat=>String(cat||"").split("｜")[0]||"此類別";
+const NOCK_CATS=["未請款餐費","其他雜支｜逾期請款之餐費"];   // 現金流水帳免核銷的類別
+const noBud=cat=>/^(日常消耗品|固定費用|未請款餐費)/.test(String(cat||""))||NOCK_CATS.includes(cat);   // 不計入授權預算的大類：日常消耗品；2026-12-04 加固定費用（租金、水電等）
+const noBudN=cat=>(NOCK_CATS.includes(cat)?String(cat).split("｜").pop():String(cat||"").split("｜")[0])||"此類別";
 let AUTHF={app:"",mode:"pre",hk:"",picks:[],pj:""};   // mode：pre＝先支出，同時建立待審核的請款申請（2026-12-03 起為預設）；app＝用事前核准的申請
 /* 2026-12-04 未請款餐費：獨立類別，不計授權預算、不需審核，現金流水帳免核銷；必填「餐費日期」（mealDate），依餐費日期核對當日餐費總額是否超過 cfg.mealCap */
 let MEALD="";
+/* 2026-12-04 逾期請款之餐費：不審核、免核銷；餐費日期選填——
+   有填＝出納從那天的營收扣（現金流水帳把金額扣在那天的營收，不另列支出）；沒填＝現金流水帳列為支出扣帳上現金。
+   另統計每月次數、金額（依請款人），供主管檢討未準時請款。 */
+const LATE_CAT="其他雜支｜逾期請款之餐費";
+function mealBoxSet(box){const c=$("vf-cat")&&$("vf-cat").value;if(c!=="未請款餐費"&&c!==LATE_CAT){box.dataset.mk="";return false}
+  const html=c===LATE_CAT?lateBoxHTML():mealBoxHTML(),old=box.querySelector("#vf-mdate");
+  if(old&&box.dataset.mk===c){const t=document.createElement("div");t.innerHTML=html;const ns=t.querySelector(".meal-sum"),os=box.querySelector(".meal-sum");   // 只更新說明，不重畫日期欄（避免輸入中被換掉）
+    if(os&&ns)os.replaceWith(ns);else if(ns)old.closest(".cl-fr").appendChild(ns);else if(os)os.remove();return true}
+  box.innerHTML=html;box.dataset.mk=c;return true}
+function lateBoxHTML(){return `<div class="ar"><span class="ok">✓ 逾期請款之餐費不計入授權預算、不需審核。</span></div>
+  <div class="cl-fr" style="margin-top:6px"><label class="f"><span>餐費日期（選填）</span><input class="in" type="date" id="vf-mdate" value="${MEALD}"></label>
+  <div class="meal-sum">${MEALD?`有填日期：出納從 <b>${MEALD.slice(5).replace("-","/")}</b> 的營收扣，現金流水帳不另列支出。`:`沒填日期：現金流水帳列為支出，從帳上現金扣。`}</div></div>`}
 function mealDay(date){const d=store.get("day:"+date);const rep=d?compute(loadDay(date)).E.meal:0;const L=vault.filter(e=>e.kind==="out"&&e.cat==="未請款餐費"&&e.mealDate===date);
   const v=L.reduce((a,e)=>a+num(e.amt),0);return {rep,v,n:L.length,tot:rep+v}}
 /* 每日餐費上限＝當天每開一場限時賽，依買入級別累加（cfg.mealLv，2026-12-04；未列的級別與 MTT 不給餐費） */
@@ -4028,14 +4041,19 @@ function renderMealChk(m){const box=$("v-meal");if(!box)return;const LV=mealLv()
   const ds=[...new Set(vault.filter(e=>e.kind==="out"&&e.cat==="未請款餐費"&&(e.mealDate||"").startsWith(m)).map(e=>e.mealDate))].sort();
   const rows=ds.map(d=>{const M=mealDay(d),C=mealCapDay(d),cap=C.cap,ov=M.tot>cap?M.tot-cap:0;const L=vault.filter(e=>e.kind==="out"&&e.cat==="未請款餐費"&&e.mealDate===d);
     return `<tr class="${ov?"meal-ov":""}"><td>${d.slice(5).replace("-","/")} ${wdOf(d)}</td><td class="r">${fmt(M.rep)}</td><td class="r">${fmt(M.v)} <small class="mut">（${M.n} 筆）</small></td><td class="r"><b>${fmt(M.tot)}</b></td><td class="r">${fmt(cap)}${C.txt?`<div class="mut" style="font-size:11px">${C.txt}</div>`:`<div class="mut" style="font-size:11px">無符合場次</div>`}</td><td>${ov?`<span class="ng">⚠ 超出 ${fmt(ov)}</span>`:`<span class="ok">✓</span>`}</td><td style="white-space:normal;font-size:12px;color:var(--tx2)">${L.map(e=>`${e.date.slice(5).replace("-","/")} ${esc(e.req||"")} ${fmt(num(e.amt))}${e.desc?"（"+esc(e.desc)+"）":""}`).join("、")}</td></tr>`}).join("");
+  const LT=vault.filter(e=>e.kind==="out"&&e.cat===LATE_CAT&&(e.date||"").startsWith(m)).sort((a,b)=>a.date<b.date?-1:1);
+  const byP={};LT.forEach(e=>{const k=e.req||"（未填）";(byP[k]=byP[k]||{n:0,a:0}).n++;byP[k].a+=num(e.amt)});
+  const lateHTML=`<div class="card-h" style="margin-top:16px"><h2>逾期請款之餐費 <span class="sub">${ymLabel(m)}（依請款日）：未準時請款 <b>${LT.length}</b> 次、共 <b>${fmt(LT.reduce((a,e)=>a+num(e.amt),0))}</b></span></h2></div>
+    ${LT.length?`<div class="g2 even"><div class="tbl-wrap"><table class="lst"><tr><th>請款人</th><th class="r">次數</th><th class="r">金額</th></tr>${Object.entries(byP).sort((a,b)=>b[1].a-a[1].a).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${fmt(v.a)}</td></tr>`).join("")}</table></div>
+    <div class="tbl-wrap"><table class="lst"><tr><th>請款日</th><th>餐費日期</th><th>請款人</th><th class="r">金額</th><th>扣款方式</th></tr>${LT.map(e=>`<tr><td>${e.date.slice(5).replace("-","/")}</td><td>${e.mealDate?e.mealDate.slice(5).replace("-","/"):'<span class="mut">未提供</span>'}</td><td>${esc(e.req||"")}</td><td class="r">${fmt(num(e.amt))}</td><td>${e.mealDate?"扣當天營收":"現金流水帳支出"}</td></tr>`).join("")}</table></div></div>`:`<p class="note" style="margin:0">本月沒有逾期請款之餐費。</p>`}`;
   box.innerHTML=`<div class="card-h"><h2>未請款餐費核對 <span class="sub">依「餐費日期」彙總：當日餐費＝日報限時餐點＋事後請款的餐費</span></h2></div><div class="meal-lv"><span>每場餐費上限（當天每開一場限時賽累加）：</span>${Object.keys(LV).sort((a,b)=>a-b).map(k=>`<label>${fmt(+k)}<input class="in n" data-meallv="${k}" inputmode="numeric" value="${LV[k]||""}"></label>`).join("")}</div>
-    ${rows?`<div class="tbl-wrap"><table class="lst"><tr><th>餐費日期</th><th class="r">日報限時餐點</th><th class="r">未請款餐費</th><th class="r">當日餐費合計</th><th class="r">當日上限</th><th>結果</th><th>請款明細（請款日 請款人 金額）</th></tr>${rows}</table></div>`:`<p class="note" style="margin:0">${ymLabel(m)}沒有未請款餐費。</p>`}`}
+    ${rows?`<div class="tbl-wrap"><table class="lst"><tr><th>餐費日期</th><th class="r">日報限時餐點</th><th class="r">未請款餐費</th><th class="r">當日餐費合計</th><th class="r">當日上限</th><th>結果</th><th>請款明細（請款日 請款人 金額）</th></tr>${rows}</table></div>`:`<p class="note" style="margin:0">${ymLabel(m)}沒有未請款餐費。</p>`}`+lateHTML}
 function renderAuthBox(){
   const box=$("vf-auth");if(!box)return;
   const date=$("vf-date").value||todayISO(),m=date.slice(0,7),amt=num($("vf-amt").value);
-  if($("vf-cat")&&$("vf-cat").value==="未請款餐費"){box.innerHTML=mealBoxHTML();return}
+  if(mealBoxSet(box))return;
   if(m<authStart()){box.innerHTML=`<span class="mut">授權預算自 ${authStart().replace("-"," 年 ")} 月起適用，這筆不需要申請。</span>`;return}
-  if($("vf-cat").value==="未請款餐費"){box.innerHTML=mealBoxHTML();return}
+  if(mealBoxSet(box))return;
   if(noBud($("vf-cat").value)&&!AUTHF.app){const req=$("vf-req").value;
     box.innerHTML=`<div class="ar"><span class="ok">✓ ${noBudN($("vf-cat").value)}不計入授權預算，不需申請、不用選預算、不用審核，直接按「新增紀錄」請款。</span></div>${capHTML({date,branch:(pByName(req)||{}).branch||cfg.homeBranch,cat:$("vf-cat").value},amt,"","")}`;return}
   const apps=AREQ.filter(a=>appStatus(a)==="已核准").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
@@ -4107,12 +4125,12 @@ function renderVaultForm(){
 }
 /* 2026-12-04 已登記的請款可重新選類別（catFrom 記原類別；改成未請款餐費要填餐費日期；授權預算已扣的不會因改類別退回） */
 let VCE=null;
-function vceHTML(e){const isM=e.cat==="未請款餐費";return `<div class="vce"><select class="in" id="vce-cat">${catOpts(e.cat)}</select>
+function vceHTML(e){const isM=e.cat==="未請款餐費"||e.cat===LATE_CAT;return `<div class="vce"><select class="in" id="vce-cat">${catOpts(e.cat)}</select>
   <input class="in" type="date" id="vce-md" value="${esc(e.mealDate||"")}" title="餐費日期"${isM?"":" hidden"}>
   <select class="in" id="vce-by"><option value="">誰修改？</option>${staffNames().map(n=>`<option>${esc(n)}</option>`).join("")}</select>
   <span><button type="button" class="btn sm primary" data-vcesave="${e.id}">儲存</button><button type="button" class="btn sm" data-vcecancel="1">取消</button></span>
   ${Array.isArray(e.auth)&&e.auth.length?`<small class="mut">這筆已扣授權預算，改類別不會退回</small>`:""}</div>`}
-document.addEventListener("change",e=>{if(e.target.id==="vce-cat"){const d=$("vce-md");if(d)d.hidden=e.target.value!=="未請款餐費"}});
+document.addEventListener("change",e=>{if(e.target.id==="vce-cat"){const d=$("vce-md");if(d)d.hidden=e.target.value!=="未請款餐費"&&e.target.value!==LATE_CAT}});
 document.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-vce]");if(b){VCE=b.dataset.vce;renderVault();return}
   if(ev.target.closest("[data-vcecancel]")){VCE=null;renderVault();return}
@@ -4120,7 +4138,7 @@ document.addEventListener("click",ev=>{
   const cat=$("vce-cat").value,md=$("vce-md").value,by=$("vce-by").value;
   if(!cat){toast("請選擇類別");return}if(cat==="未請款餐費"&&!md){toast("請填餐費日期");$("vce-md").focus();return}if(!by){toast("請選擇是誰修改");return}
   if(cat!==r.cat){if(!r.catFrom)r.catFrom=r.cat;r.cat=cat;r.catBy=by;r.catAt=Date.now()}
-  if(cat==="未請款餐費")r.mealDate=md;else delete r.mealDate;
+  if(cat==="未請款餐費"||(cat===LATE_CAT&&md))r.mealDate=md;else delete r.mealDate;
   if(!r.branch)r.branch=(pByName(r.req)||{}).branch||cfg.homeBranch;
   saveVault();VCE=null;renderVault();toast("已更新類別")});
 function renderVault(){
@@ -4186,11 +4204,11 @@ function renderCatCap(m){
   const bar=r=>r.cap===Infinity||!r.cap?"":(()=>{const v=r.paid/r.cap*100;return `<span class="ubar"><i class="${v>100?"over":""}" style="width:${Math.min(100,v)}%"></i></span>${v.toFixed(0)}%`})();
   const rowsOf=c0=>D.map(d=>d.rows.find(r=>r.c===c0));
   let body="";
-  VCAT_TREE.forEach(([g,L])=>{
+  VCAT_TREE.forEach(([g,L,self])=>{
     if(L)body+=`<tr><td colspan="${1+D.length*4}" style="text-align:left;font-family:var(--f-body);background:var(--bg2,#f3f5f8)"><b>${esc(g)}</b></td></tr>`;
-    (L?L.map(x=>g+"｜"+x):[g]).forEach(c0=>{
+    (L?(self?[g]:[]).concat(L.map(x=>g+"｜"+x)):[g]).forEach(c0=>{
       if(c0===PJ_CAT){body+=`<tr><td style="text-align:left;font-family:var(--f-body)">${esc(c0)}</td>${D.map(d=>`<td colspan="2"><span class="mut">依活動專案預算</span></td><td>${c(d.pj)}</td><td class="mut">${c(d.pjPend)}</td>`).join("")}</tr>`;return}
-      body+=`<tr><td style="text-align:left;font-family:var(--f-body)${L?";padding-left:18px":""}">${esc(L?c0.split("｜")[1]:c0)}</td>${rowsOf(c0).map((r,i)=>`<td><input class="in n" data-ccap="${esc(D[i].b)}|${esc(c0)}" value="${r.raw===""||r.raw==null?"":fmt(num(r.raw))}" placeholder="不限" inputmode="numeric" style="width:90px"></td>
+      body+=`<tr><td style="text-align:left;font-family:var(--f-body)${L?";padding-left:18px":""}">${esc(L?(c0.split("｜")[1]||"（未分小項）"):c0)}</td>${rowsOf(c0).map((r,i)=>`<td><input class="in n" data-ccap="${esc(D[i].b)}|${esc(c0)}" value="${r.raw===""||r.raw==null?"":fmt(num(r.raw))}" placeholder="不限" inputmode="numeric" style="width:90px"></td>
         <td>${c(r.paid)}</td><td class="${r.rem<0?"bad":""}">${r.cap===Infinity?`<span class="mut">不限</span>`:`<b>${fmt(r.rem)}</b> <span style="font-size:11.5px">${bar(r)}</span>`}</td><td class="mut">${c(r.pend)}</td>`).join("")}</tr>`})});
   const oth=[...new Set(D.flatMap(d=>d.other.map(o=>o.c)))];
   if(oth.length)body+=`<tr><td colspan="${1+D.length*4}" style="text-align:left;font-family:var(--f-body);background:var(--bg2,#f3f5f8)"><b>舊類別</b> <span class="mut" style="font-size:12px">2026-12 以前的類別名稱，不設上限</span></td></tr>`+oth.map(o=>`<tr><td style="text-align:left;font-family:var(--f-body)">${esc(o)}</td>${D.map(d=>`<td></td><td>${c((d.other.find(x=>x.c===o)||{}).paid)}</td><td></td><td></td>`).join("")}</tr>`).join("");
@@ -4301,7 +4319,7 @@ $("v-form").addEventListener("change",e=>{if(e.target.dataset.person&&e.target.v
   else if(t.dataset.vfp!=null){const i=+t.dataset.vfp;AUTHF.picks=AUTHF.picks.slice(0,i);AUTHF.picks[i]=t.value;renderAuthBox()}
   else if(t.id==="vf-pj"){AUTHF.pj=t.value;renderAuthBox()}
   else if(t.id==="vf-req"&&AUTHF.mode==="pre"){AUTHF.hk="";AUTHF.picks=[];renderAuthBox()}
-  else if(t.id==="vf-cat")renderAuthBox();
+  else if(t.id==="vf-cat"){MEALD="";renderAuthBox()}
   else if(t.id==="vf-req"&&noBud($("vf-cat").value))renderAuthBox();
   else if(t.id==="vf-req"&&AUTHF.app){const a=AREQ.find(x=>x.id===AUTHF.app);if(a&&t.value!==a.req){t.value=a.req;toast("請款人需與申請人相同")}}
   else if(t.id==="vf-date"||t.id==="vf-amt")renderAuthBox()});
@@ -4324,6 +4342,7 @@ $("v-form").addEventListener("click",e=>{
   if(vKind==="out"&&!rec.cat){toast("請選擇類別");$("vf-cat").focus();return}
   if(vKind==="out"&&!rec.req){toast("請選擇請款人");return}
   if(vKind==="out"&&rec.cat==="未請款餐費"){if(!MEALD){toast("請填餐費日期");const x=$("vf-mdate");if(x)x.focus();return}rec.mealDate=MEALD}
+  if(vKind==="out"&&rec.cat===LATE_CAT&&MEALD){if(MEALD>rec.date){toast("餐費日期不能晚於請款日期");return}rec.mealDate=MEALD}
   if(vKind==="out"&&rec.date.slice(0,7)>=authStart()&&noBud(rec.cat)&&!AUTHF.app){rec.branch=(pByName(rec.req)||{}).branch||cfg.homeBranch}   // 日常消耗品、固定費用：不扣預算、不建立申請（館別供類別上限計算）
   else if(vKind==="out"&&rec.date.slice(0,7)>=authStart()){   // 授權預算：必須選已核准的申請；請款時才扣預算，額度不足要向上借足
     if(AUTHF.mode==="pre"){   // 先支後審：建立待審核申請（pre:true），金庫照常支出並扣預算
@@ -4429,7 +4448,7 @@ const VAULT_MAP={"獎盃支出":["直接營運成本","獎盃（獎池支付）"
   "日常消耗品｜小水":["其他營運費用","耗材"],"日常消耗品｜高額水":["其他營運費用","耗材"],"日常消耗品｜牛奶":["其他營運費用","耗材"],"日常消耗品｜文具":["其他營運費用","耗材"],"日常消耗品｜藥品":["其他營運費用","耗材"],"日常消耗品｜衛生紙／垃圾袋／清潔用品":["其他營運費用","耗材"],"日常消耗品｜地墊／芳香劑":["其他營運費用","耗材"],
   "固定費用｜電信費":["固定營業費用","電信費"],"固定費用｜租金":["固定營業費用","租金"],"固定費用｜管理費":["固定營業費用","管理費"],"固定費用｜二代健保":["固定營業費用","二代健保"],"固定費用｜稅金":["固定營業費用","稅金"],"固定費用｜車位租金":["固定營業費用","車位租金"],
   "固定費用｜租金／管理費／二代健保／稅金／車位租金":["固定營業費用","租金"],   // 2026-12-01 早期版本的合併類別，保留給已存的紀錄
- "固定費用｜水電費":["固定營業費用","水電（未分）"],"未請款餐費":["直接營運成本","玩家餐點"],"固定費用｜電費":["固定營業費用","電費"],"固定費用｜水費":["固定營業費用","水費"],"其他雜支":["其他營運費用","其他雜支"]};
+ "固定費用｜水電費":["固定營業費用","水電（未分）"],"未請款餐費":["直接營運成本","玩家餐點"],"其他雜支｜逾期請款之餐費":["其他營運費用","其他雜支"],"固定費用｜電費":["固定營業費用","電費"],"固定費用｜水費":["固定營業費用","水費"],"其他雜支":["其他營運費用","其他雜支"]};
 let CACHE=null;
 const durOf=buy=>{const r=cfg.tlt.find(x=>num(x.buy)===num(buy));return r?num(r.dur):0};
 function derive(){
@@ -4899,8 +4918,9 @@ const saveCASH=()=>store.set("cash",CASH);
 const CASHKN={out:"現金支出",in:"其他收入",draw:"NO哥取款",count:"盤點",start:"起始金額"};
 function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.round(R.counted-(R.jpFee||0)-(R.E.petty||0)),est:false,petty:R.E.petty||0}}   // 2026-12-04 每日營收＝實際應有現金（含錯帳）− 大祕寶費用（大祕寶另外獨立）；補充零用金是金庫原本的錢，扣除}
 function cashEvents(){const ev=[];
-  store.days().forEach(x=>{if(isHist(x))return;const r=cashDayRev(x);if(r.amt)ev.push({date:x,o:1,kind:"rev",amt:r.amt,est:r.est,petty:r.petty})});
-  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date))ev.push({date:e.date,o:2,kind:"vault",ck:"v:"+e.id,amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
+  const late={};vault.forEach(e=>{if(e.kind==="out"&&e.cat===LATE_CAT&&e.mealDate)late[e.mealDate]=(late[e.mealDate]||0)+num(e.amt)});   // 有餐費日期的逾期餐費：扣在那天營收
+  store.days().forEach(x=>{if(isHist(x))return;const r=cashDayRev(x),lt=late[x]||0;if(r.amt||lt)ev.push({date:x,o:1,kind:"rev",amt:r.amt-lt,est:r.est,petty:r.petty,late:lt})});
+  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date)&&!(e.cat===LATE_CAT&&e.mealDate))ev.push({date:e.date,o:2,kind:"vault",ck:"v:"+e.id,amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
   CASH.forEach(c=>ev.push(Object.assign({o:c.kind==="start"?0:c.kind==="count"?9:3,src:"m"},c,c.kind==="out"?{ck:"c:"+c.id}:{})));
   const T=todayISO();   // 2026-12-04：還沒到的日期不列入、不扣款；日報營收只算到前一天（當天營收要營業結束後才入庫）
   return ev.filter(e=>e.kind==="rev"?e.date<T:e.date<=T).sort((a,b)=>a.date===b.date?a.o-b.o:a.date<b.date?-1:1)}
@@ -4908,7 +4928,7 @@ function cashEvents(){const ev=[];
    新增起始金額當下已核銷的支出視為已含在起始金額內（核銷時間早於起始金額建立時間），不再重複扣。 */
 let CHK=store.get("cashchk")||{};const saveCHK=()=>store.set("cashchk",CHK);
 function cashBal(upTo){let bal=null,st=null;const E=cashEvents();E.forEach(e=>{if(e.date>upTo)return;
-  if(e.ck){const c=CHK[e.ck];if(e.kind==="vault"&&e.cat==="未請款餐費"){e.chk=true;e.nock=true;e.inStart=false}else{e.chk=!!c;e.inStart=!!(c&&st&&num(c.at)<num(st.createdAt))}}
+  if(e.ck){const c=CHK[e.ck];if(e.kind==="vault"&&NOCK_CATS.includes(e.cat)){e.chk=true;e.nock=true;e.inStart=false}else{e.chk=!!c;e.inStart=!!(c&&st&&num(c.at)<num(st.createdAt))}}
   if(e.kind==="start"){bal=num(e.amt);st=e}else if(bal==null)return;else if(e.kind==="rev"||e.kind==="in")bal+=num(e.amt);else if(e.kind==="draw")bal-=num(e.amt);
   else if((e.kind==="vault"||e.kind==="out")&&e.chk&&!e.inStart)bal-=num(e.amt);
   if(e.kind==="count")e.book=bal});return {bal,E}}
@@ -4922,9 +4942,9 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
   const sum=a=>a.reduce((x,e)=>x+num(e.amt),0);
   const del=e=>e.src==="m"?`<button class="cl-x" type="button" data-cashdel="${e.id}" title="刪除">×</button>`:"";
   const dd=x=>x.slice(5).replace("-","/");
-  const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"&&e.petty?`<small class="mut">已扣補充零用金 ${fmt(e.petty)}</small>`:esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"?[e.petty?`已扣補充零用金 ${fmt(e.petty)}`:"",e.late?`已扣逾期請款餐費 ${fmt(e.late)}`:""].filter(Boolean).map(t=>`<small class="mut">${t}</small>`).join("<br>"):esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const outChk=outs.filter(e=>e.chk),outPend=outs.filter(e=>!e.chk);
-  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?'<small class="mut" title="未請款餐費不需核銷，直接扣帳上現金">免核銷</small>':`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?'<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷</small>':`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
   const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat(["其他現金支出"]);
   const form=`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
