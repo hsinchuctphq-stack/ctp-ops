@@ -5028,7 +5028,7 @@ function renderFunds(){
     :`<div class="kpi" style="grid-column:1/-1"><div class="k">尚未設定期初餘額</div><div class="m" style="font-size:13px">先在下方「期初餘額」輸入某個月月初的實際現金，系統才能推算各帳戶餘額、資產負債表與現金流量表。</div></div>`;
   // 期初
   const o=OPEN||{month:todayISO().slice(0,7)};
-  $("op-form").innerHTML=`<label class="f"><span>期初月份（月初）</span><input class="in" type="month" id="op-month" value="${o.month}"></label>`+
+  $("op-form").innerHTML=`<label class="f"><span>期初月份（月初）</span><input class="in" type="month" id="opn-month" value="${o.month}"></label>`+
     [["counter","場館現金"],["vault","零用金庫"],["bank","銀行存款"],["ar","其他期初資產"],["fixedAssets","設備淨額"],["jp","大祕寶準備（負債）"],["otherLiab","其他負債"]].map(([kk,l])=>`<label class="f"><span>${l}</span><input class="in n" id="op-${kk}" value="${o[kk]!=null&&o[kk]!==""?fmt(num(o[kk])):""}" inputmode="numeric"></label>`).join("")+
     `<div class="f" style="justify-content:flex-end"><button class="btn primary" type="button" id="op-save">${OPEN?"更新期初":"儲存期初"}</button></div>`;
   // 移轉
@@ -5057,7 +5057,8 @@ function renderFunds(){
 }
 document.addEventListener("click",e=>{
   const t=e.target;if(!t.closest||!t.closest("#view-funds"))return;
-  if(t.id==="op-save"){const m=$("op-month").value;if(!m){toast("請選擇期初月份");return}
+  if(t.id==="op-save"){const m=$("opn-month").value;   // 2026-12-04 修正：原 id op-month 與營運分析頁重複，存檔讀錯欄位
+   if(!m){toast("請選擇期初月份");return}
     OPEN={month:m};["counter","vault","bank","ar","fixedAssets","jp","otherLiab"].forEach(k=>OPEN[k]=num($("op-"+k).value));saveOPEN();toast(`已設定 ${ymLabel(m)} 期初餘額`);renderFunds();return}
   if(t.id==="xf-add"){const amt=num($("xf-amt").value),from=$("xf-from").value,to=$("xf-to").value;
     if(amt<=0){toast("請輸入金額");return}if(from===to){toast("「從」和「到」不能相同");return}if(!FUNDS[from]&&!FUNDS[to]){toast("至少一邊要是資金帳戶");return}
