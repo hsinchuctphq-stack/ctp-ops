@@ -396,7 +396,8 @@ body{background:var(--bg);color:var(--ink)}
 .cl-sum b{display:block;font:600 20px var(--f-num);font-variant-numeric:tabular-nums}.cl-sum em{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
 .cl-sum .cl-cell{position:relative}.cl-sum .cl-x{top:14px;transform:none;right:8px}
 .cl-sum .bk b{color:#3a6fb6}
-.cl-ck{width:44px;text-align:center;white-space:nowrap}.cl-ck label{display:inline-flex;flex-direction:column;align-items:center;cursor:pointer}.cl-ck input{width:16px;height:16px;cursor:pointer}.cl-ck small{font-size:9.5px;color:var(--mut);line-height:1}
+.cl-ck{width:44px;text-align:center;white-space:nowrap}
+.meal-tag{background:#fdf0e3;color:#a85a12;font-size:11px}.meal-sum{font-size:12.5px;align-self:center;line-height:1.6}.meal-ov{background:var(--bad-bg)}.meal-lv{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--tx2);margin:0 0 10px}.meal-lv label{display:inline-flex;align-items:center;gap:5px}.meal-lv input{width:80px;padding:4px 8px}.cl-ck label{display:inline-flex;flex-direction:column;align-items:center;cursor:pointer}.cl-ck input{width:16px;height:16px;cursor:pointer}.cl-ck small{font-size:9.5px;color:var(--mut);line-height:1}
 .cl-pend td:not(.cl-ck){color:var(--mut)}.cl-pend{background:#fffaf0}.cl-pd{color:#b45309}.cl-sum .ac b{color:#c46a1c}.cl-sum .df b{color:var(--bad)}
 .cl-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.8fr);gap:10px}
 @media (max-width:1100px){.cl-g{grid-template-columns:1fr}}
@@ -1218,6 +1219,7 @@ body{background:var(--bg);color:var(--ink)}
       </div>
       <div class="tbl-wrap"><table class="hist" id="v-table"></table></div>
     </div>
+    <div class="card" id="v-meal"></div>
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>本月請款：依類別</h2></div><table class="amoeba" id="v-bycat"></table></div>
       <div class="card"><div class="card-h"><h2>本月請款：依請款人</h2></div><table class="amoeba" id="v-byper"></table></div>
@@ -3797,13 +3799,13 @@ const saveVault=()=>store.set("vault",vault);
    cfg.catCap   {"YYYY-MM":{"館別":{"類別":上限}}}：某月某館改過就存該館完整對照，之後月份沿用；沒設定過用 DEF_CCAP；""＝不設上限
    請款申請 a.branch、零用金庫 e.branch＝請款所屬館別（舊資料沒有＝cfg.homeBranch）；a.pj、e.pj＝活動支出對應的活動專案 id
    超過上限只提醒，不擋申請與請款 */
-const VCAT_TREE=[["日常消耗品",["小水","高額水","牛奶","文具","藥品","衛生紙／垃圾袋／清潔用品","地墊／芳香劑"]],["器材費用"],["行銷支出"],["非常態人事支出"],["場館設備維修"],["活動支出"],["獎盃支出"],["固定費用",["租金","管理費","二代健保","稅金","車位租金","電信費","電費","水費"]],["其他雜支"]];
+const VCAT_TREE=[["未請款餐費"],["日常消耗品",["小水","高額水","牛奶","文具","藥品","衛生紙／垃圾袋／清潔用品","地墊／芳香劑"]],["器材費用"],["行銷支出"],["非常態人事支出"],["場館設備維修"],["活動支出"],["獎盃支出"],["固定費用",["租金","管理費","二代健保","稅金","車位租金","電信費","電費","水費"]],["其他雜支"]];
 const VCATS2=VCAT_TREE.flatMap(([g,L])=>L?L.map(x=>g+"｜"+x):[g]);
 const DEF_CCAP={"日常消耗品｜小水":5000,"日常消耗品｜高額水":3000,"日常消耗品｜牛奶":2000,"日常消耗品｜文具":2000,"日常消耗品｜藥品":2000,"日常消耗品｜衛生紙／垃圾袋／清潔用品":3000,"器材費用":10000};
 const PJ_CAT="活動支出";
-function catOpts(sel){
+function catOpts(sel,ph){
   const o=c=>`<option value="${esc(c)}"${c===sel?" selected":""}>${esc(c.includes("｜")?c.split("｜")[1]:c)}</option>`;
-  return (sel&&!VCATS2.includes(sel)?`<option value="${esc(sel)}" selected>${esc(sel)}</option>`:"")+VCAT_TREE.map(([g,L])=>L?`<optgroup label="${esc(g)}">${L.map(x=>o(g+"｜"+x)).join("")}</optgroup>`:o(g)).join("")}
+  return (ph?`<option value=""${sel?"":" selected"}>${esc(ph)}</option>`:"")+(sel&&!VCATS2.includes(sel)?`<option value="${esc(sel)}" selected>${esc(sel)}</option>`:"")+VCAT_TREE.map(([g,L])=>L?`<optgroup label="${esc(g)}">${L.map(x=>o(g+"｜"+x)).join("")}</optgroup>`:o(g)).join("")}
 const brOf=e=>cfg.branches.includes(e&&e.branch)?e.branch:cfg.homeBranch;
 function catCapM(m){const B=cfg.catCap||{};const ks=Object.keys(B).filter(k=>k<=m).sort();return ks.length?B[ks[ks.length-1]]:{}}
 function catCapRaw(b,c,m){const x=catCapM(m)[b];return x&&(c in x)?x[c]:DEF_CCAP[c]}
@@ -3923,7 +3925,7 @@ function renderApForm(){
     <label class="f"><span>申請日期</span><input class="in" type="date" id="ap-date" value="${todayISO()}"></label>
     <label class="f"><span>請款人</span>${personSel("ap-req","","選擇人員","id",{vault:1,noManage:1})}</label>
     <label class="f"><span>館別</span><select class="in" id="ap-br">${branchOpts(cfg.homeBranch)}</select></label>
-    <label class="f"><span>類別</span><select class="in" id="ap-cat">${catOpts(VCATS2[0])}</select></label>
+    <label class="f"><span>類別</span><select class="in" id="ap-cat">${catOpts(VCATS2.find(c=>!noBud(c))||VCATS2[0])}</select></label>
     <label class="f grow"><span>項目說明</span><input class="in" id="ap-desc" placeholder="例如：牛奶 2 箱、影印紙、活動獎品"></label>
     <label class="f"><span>金額</span><input class="in n" id="ap-amt" inputmode="numeric"></label>
     <button class="btn primary" type="button" id="ap-add">送出申請</button>
@@ -4003,13 +4005,37 @@ $("ap-table").addEventListener("click",e=>{const b=e.target.closest("button");if
 
 /* ---------- 零用金庫請款：必須選已核准的申請（授權預算適用月份起） ---------- */
 // 2026-12-01：日常消耗品（含各小項）不計入授權預算，不需申請、不選預算，零用金庫直接請款（類別每月上限照常提醒）
-const noBud=cat=>/^(日常消耗品|固定費用)/.test(String(cat||""));   // 不計入授權預算的大類：日常消耗品；2026-12-04 加固定費用（租金、水電等）
+const noBud=cat=>/^(日常消耗品|固定費用|未請款餐費)/.test(String(cat||""));   // 不計入授權預算的大類：日常消耗品；2026-12-04 加固定費用（租金、水電等）
 const noBudN=cat=>String(cat||"").split("｜")[0]||"此類別";
 let AUTHF={app:"",mode:"pre",hk:"",picks:[],pj:""};   // mode：pre＝先支出，同時建立待審核的請款申請（2026-12-03 起為預設）；app＝用事前核准的申請
+/* 2026-12-04 未請款餐費：獨立類別，不計授權預算、不需審核，現金流水帳免核銷；必填「餐費日期」（mealDate），依餐費日期核對當日餐費總額是否超過 cfg.mealCap */
+let MEALD="";
+function mealDay(date){const d=store.get("day:"+date);const rep=d?compute(loadDay(date)).E.meal:0;const L=vault.filter(e=>e.kind==="out"&&e.cat==="未請款餐費"&&e.mealDate===date);
+  const v=L.reduce((a,e)=>a+num(e.amt),0);return {rep,v,n:L.length,tot:rep+v}}
+/* 每日餐費上限＝當天每開一場限時賽，依買入級別累加（cfg.mealLv，2026-12-04；未列的級別與 MTT 不給餐費） */
+const DEF_MEALLV={"11000":2500,"22000":3500,"33000":4500,"54000":5500,"105000":7500};
+const mealLv=()=>Object.assign({},DEF_MEALLV,cfg.mealLv||{});
+function mealCapDay(date){const d=store.get("day:"+date);const L=mealLv(),by={};let cap=0;
+  if(d)loadDay(date).sessions.forEach(x=>{if(num(x.n)<=0||isMTT(x.type))return;const v=num(L[String(num(x.buy))]);if(!v)return;cap+=v;by[num(x.buy)]=(by[num(x.buy)]||0)+1});
+  return {cap,txt:Object.entries(by).sort((a,b)=>a[0]-b[0]).map(([b,n])=>`${fmt(+b)}×${n}`).join("＋")}}
+function mealBoxHTML(){const amt=num($("vf-amt").value),md=MEALD;const M=md?mealDay(md):null,C=md?mealCapDay(md):{cap:0,txt:""},cap=C.cap,after=M?M.tot+amt:0;
+  return `<div class="ar"><span class="ok">✓ 未請款餐費不計入授權預算、不需審核。請填這筆餐費是哪一天的。</span></div>
+  <div class="cl-fr" style="margin-top:6px"><label class="f"><span>餐費日期（必填）</span><input class="in" type="date" id="vf-mdate" value="${md}"></label>
+  ${M?`<div class="meal-sum">${md.slice(5).replace("-","/")} 餐費：日報限時餐點 <b>${fmt(M.rep)}</b> ＋ 之前已請款的餐費 <b>${fmt(M.v)}</b>（${M.n} 筆）${amt?` ＋ 這筆 <b>${fmt(amt)}</b>`:""} ＝ <b>${fmt(after)}</b>｜當日上限 ${fmt(cap)}${C.txt?` <small class="mut">（${C.txt}）</small>`:` <small class="mut">（當天沒有可給餐費的場次）</small>`}${after>cap?` <span class="ng">⚠ 超出 ${fmt(after-cap)}</span>`:` <span class="ok">未超出</span>`}</div>`:""}</div>`}
+document.addEventListener("change",e=>{if(e.target.id==="vf-mdate"){MEALD=e.target.value;renderAuthBox()}
+  const ml=e.target.dataset&&e.target.dataset.meallv;if(ml){cfg.mealLv=Object.assign({},mealLv(),{[ml]:num(e.target.value)});saveCfg();renderVault();toast(`已儲存 ${fmt(+ml)} 每場餐費上限`)}});
+function renderMealChk(m){const box=$("v-meal");if(!box)return;const LV=mealLv();
+  const ds=[...new Set(vault.filter(e=>e.kind==="out"&&e.cat==="未請款餐費"&&(e.mealDate||"").startsWith(m)).map(e=>e.mealDate))].sort();
+  const rows=ds.map(d=>{const M=mealDay(d),C=mealCapDay(d),cap=C.cap,ov=M.tot>cap?M.tot-cap:0;const L=vault.filter(e=>e.kind==="out"&&e.cat==="未請款餐費"&&e.mealDate===d);
+    return `<tr class="${ov?"meal-ov":""}"><td>${d.slice(5).replace("-","/")} ${wdOf(d)}</td><td class="r">${fmt(M.rep)}</td><td class="r">${fmt(M.v)} <small class="mut">（${M.n} 筆）</small></td><td class="r"><b>${fmt(M.tot)}</b></td><td class="r">${fmt(cap)}${C.txt?`<div class="mut" style="font-size:11px">${C.txt}</div>`:`<div class="mut" style="font-size:11px">無符合場次</div>`}</td><td>${ov?`<span class="ng">⚠ 超出 ${fmt(ov)}</span>`:`<span class="ok">✓</span>`}</td><td style="white-space:normal;font-size:12px;color:var(--tx2)">${L.map(e=>`${e.date.slice(5).replace("-","/")} ${esc(e.req||"")} ${fmt(num(e.amt))}${e.desc?"（"+esc(e.desc)+"）":""}`).join("、")}</td></tr>`}).join("");
+  box.innerHTML=`<div class="card-h"><h2>未請款餐費核對 <span class="sub">依「餐費日期」彙總：當日餐費＝日報限時餐點＋事後請款的餐費</span></h2></div><div class="meal-lv"><span>每場餐費上限（當天每開一場限時賽累加）：</span>${Object.keys(LV).sort((a,b)=>a-b).map(k=>`<label>${fmt(+k)}<input class="in n" data-meallv="${k}" inputmode="numeric" value="${LV[k]||""}"></label>`).join("")}</div>
+    ${rows?`<div class="tbl-wrap"><table class="lst"><tr><th>餐費日期</th><th class="r">日報限時餐點</th><th class="r">未請款餐費</th><th class="r">當日餐費合計</th><th class="r">當日上限</th><th>結果</th><th>請款明細（請款日 請款人 金額）</th></tr>${rows}</table></div>`:`<p class="note" style="margin:0">${ymLabel(m)}沒有未請款餐費。</p>`}`}
 function renderAuthBox(){
   const box=$("vf-auth");if(!box)return;
   const date=$("vf-date").value||todayISO(),m=date.slice(0,7),amt=num($("vf-amt").value);
+  if($("vf-cat")&&$("vf-cat").value==="未請款餐費"){box.innerHTML=mealBoxHTML();return}
   if(m<authStart()){box.innerHTML=`<span class="mut">授權預算自 ${authStart().replace("-"," 年 ")} 月起適用，這筆不需要申請。</span>`;return}
+  if($("vf-cat").value==="未請款餐費"){box.innerHTML=mealBoxHTML();return}
   if(noBud($("vf-cat").value)&&!AUTHF.app){const req=$("vf-req").value;
     box.innerHTML=`<div class="ar"><span class="ok">✓ ${noBudN($("vf-cat").value)}不計入授權預算，不需申請、不用選預算、不用審核，直接按「新增紀錄」請款。</span></div>${capHTML({date,branch:(pByName(req)||{}).branch||cfg.homeBranch,cat:$("vf-cat").value},amt,"","")}`;return}
   const apps=AREQ.filter(a=>appStatus(a)==="已核准").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
@@ -4070,7 +4096,7 @@ function renderVaultForm(){
   $("v-form").innerHTML=`
     <label class="f"><span>日期</span><input class="in" type="date" id="vf-date" value="${todayISO()}"></label>
     <label class="f"><span>時間</span><input class="in" type="time" id="vf-time" value="${nowTime()}"></label>
-    ${isCount?"":`<label class="f"><span>類別</span><select class="in" id="vf-cat">${vKind==="out"?catOpts(VCATS2[0]):cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`}
+    ${isCount?"":`<label class="f"><span>類別</span><select class="in" id="vf-cat">${vKind==="out"?catOpts("","請選擇類別"):cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`}
     <label class="f grow"><span>${isCount?"備註":"項目說明"}</span><input class="in" id="vf-desc" placeholder="${isCount?"例如：交班盤點":vKind==="in"?"例如：零用金補 120000":"例如：牛奶、9 月車位租金"}"></label>
     <label class="f"><span>${isCount?"實點金庫現金":"金額"}</span><input class="in n" id="vf-amt" inputmode="numeric"></label>
     ${isCount?"":`<label class="f"><span>${vKind==="in"?"存入人":"請款人"}</span>${personSel("vf-req","","選擇人員","id",{vault:1})}</label>`}
@@ -4096,7 +4122,7 @@ function renderVault(){
     <div class="kpi ${lastCount&&lastCount.diff?"bad":lastCount?"good":""}" style="grid-column:span 2"><div class="k">最近盤點${lastCount?` ${lastCount.date.slice(5).replace("-","/")} ${lastCount.time}`:""}</div><div class="v">${lastCount?(lastCount.diff==null?"起始 "+fmt(lastCount.amt):lastCount.reset?"已重置 "+fmt(lastCount.amt):(lastCount.diff?"誤差 "+fmt(lastCount.diff):"相符 ✓")):"尚未盤點"}</div></div>`;
   $("v-table").innerHTML=`<thead><tr><th>日期</th><th>時間</th><th>類型</th><th>類別</th><th style="text-align:left">項目說明</th><th>請款人</th><th>授權額度</th><th>經手人</th><th>金額</th><th>金庫餘額</th><th>誤差</th><th></th></tr></thead>
     <tbody>${shown.map(e=>`<tr><td>${e.date.slice(5).replace("-","/")} ${wdOf(e.date)}</td><td>${esc(e.time)}</td>
-      <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${esc(e.cat||"")}${e.branch&&e.branch!==cfg.homeBranch?` <span class="tag">${esc(shortBr(e.branch))}</span>`:""}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${esc(e.desc||"")}</td>
+      <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${esc(e.cat||"")}${e.branch&&e.branch!==cfg.homeBranch?` <span class="tag">${esc(shortBr(e.branch))}</span>`:""}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${e.mealDate?`<span class="tag meal-tag">餐費日期 ${e.mealDate.slice(5).replace("-","/")}</span> `:""}${esc(e.desc||"")}</td>
       <td style="font-family:var(--f-body)">${esc(e.req||"")}</td><td style="font-family:var(--f-body);font-size:12.5px;white-space:normal">${authTxt(e)}</td><td style="font-family:var(--f-body)">${esc(e.hand||"")}</td>
       <td class="${e.kind==="out"?"bad":e.kind==="in"?"ok":""}">${e.kind==="out"?"−":e.kind==="in"?"＋":""}${fmt(num(e.amt))}</td>
       <td><b>${fmt(e.after)}</b></td><td class="${e.diff?"bad":""}">${e.diff==null?"":e.diff?fmt(e.diff):"0"}${e.reset&&e.adj?`<div style="font-size:11.5px;color:var(--muted);font-weight:400">重置調整 ${fmt(e.adj)}</div>`:""}</td>
@@ -4104,6 +4130,7 @@ function renderVault(){
   const group=key=>{const g={};inMonth.filter(e=>e.kind==="out").forEach(e=>{const k=e[key]||"（未填）";g[k]=(g[k]||0)+num(e.amt)});return Object.entries(g).sort((a,b)=>b[1]-a[1])};
   const tb=(rows)=>rows.length?`<tr><th>項目</th><th>金額</th></tr>`+rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${fmt(v)}</td></tr>`).join("")+`<tr><td><b>合計</b></td><td class="v"><b>${fmt(rows.reduce((s,r)=>s+r[1],0))}</b></td></tr>`:`<tr><td style="color:var(--muted)">本月沒有請款</td></tr>`;
   $("v-bycat").innerHTML=tb(group("cat"));$("v-byper").innerHTML=tb(group("req"));
+  renderMealChk(m);
 }
 /* 授權額度顯示文字：「自己・副店長」或「自己・幹部 1,000＋副店C・副店長 1,500」 */
 function authTxt(e){
@@ -4276,7 +4303,9 @@ $("v-form").addEventListener("click",e=>{
   if(!$("vf-amt").value.trim()||(vKind!=="count"&&amt<=0)){toast("請輸入金額");$("vf-amt").focus();return}
   const rec={id:uid(),seq:Date.now(),kind:vKind,date:$("vf-date").value||todayISO(),time:$("vf-time").value||nowTime(),
     cat:vKind==="count"?"":$("vf-cat").value,desc:$("vf-desc").value.trim(),amt,req:vKind==="count"?"":$("vf-req").value,hand:$("vf-hand").value};
+  if(vKind==="out"&&!rec.cat){toast("請選擇類別");$("vf-cat").focus();return}
   if(vKind==="out"&&!rec.req){toast("請選擇請款人");return}
+  if(vKind==="out"&&rec.cat==="未請款餐費"){if(!MEALD){toast("請填餐費日期");const x=$("vf-mdate");if(x)x.focus();return}rec.mealDate=MEALD}
   if(vKind==="out"&&rec.date.slice(0,7)>=authStart()&&noBud(rec.cat)&&!AUTHF.app){rec.branch=(pByName(rec.req)||{}).branch||cfg.homeBranch}   // 日常消耗品、固定費用：不扣預算、不建立申請（館別供類別上限計算）
   else if(vKind==="out"&&rec.date.slice(0,7)>=authStart()){   // 授權預算：必須選已核准的申請；請款時才扣預算，額度不足要向上借足
     if(AUTHF.mode==="pre"){   // 先支後審：建立待審核申請（pre:true），金庫照常支出並扣預算
@@ -4382,7 +4411,7 @@ const VAULT_MAP={"獎盃支出":["直接營運成本","獎盃（獎池支付）"
   "日常消耗品｜小水":["其他營運費用","耗材"],"日常消耗品｜高額水":["其他營運費用","耗材"],"日常消耗品｜牛奶":["其他營運費用","耗材"],"日常消耗品｜文具":["其他營運費用","耗材"],"日常消耗品｜藥品":["其他營運費用","耗材"],"日常消耗品｜衛生紙／垃圾袋／清潔用品":["其他營運費用","耗材"],"日常消耗品｜地墊／芳香劑":["其他營運費用","耗材"],
   "固定費用｜電信費":["固定營業費用","電信費"],"固定費用｜租金":["固定營業費用","租金"],"固定費用｜管理費":["固定營業費用","管理費"],"固定費用｜二代健保":["固定營業費用","二代健保"],"固定費用｜稅金":["固定營業費用","稅金"],"固定費用｜車位租金":["固定營業費用","車位租金"],
   "固定費用｜租金／管理費／二代健保／稅金／車位租金":["固定營業費用","租金"],   // 2026-12-01 早期版本的合併類別，保留給已存的紀錄
- "固定費用｜水電費":["固定營業費用","水電（未分）"],"固定費用｜電費":["固定營業費用","電費"],"固定費用｜水費":["固定營業費用","水費"],"其他雜支":["其他營運費用","其他雜支"]};
+ "固定費用｜水電費":["固定營業費用","水電（未分）"],"未請款餐費":["直接營運成本","玩家餐點"],"固定費用｜電費":["固定營業費用","電費"],"固定費用｜水費":["固定營業費用","水費"],"其他雜支":["其他營運費用","其他雜支"]};
 let CACHE=null;
 const durOf=buy=>{const r=cfg.tlt.find(x=>num(x.buy)===num(buy));return r?num(r.dur):0};
 function derive(){
@@ -4861,7 +4890,7 @@ function cashEvents(){const ev=[];
    新增起始金額當下已核銷的支出視為已含在起始金額內（核銷時間早於起始金額建立時間），不再重複扣。 */
 let CHK=store.get("cashchk")||{};const saveCHK=()=>store.set("cashchk",CHK);
 function cashBal(upTo){let bal=null,st=null;const E=cashEvents();E.forEach(e=>{if(e.date>upTo)return;
-  if(e.ck){const c=CHK[e.ck];e.chk=!!c;e.inStart=!!(c&&st&&num(c.at)<num(st.createdAt))}
+  if(e.ck){const c=CHK[e.ck];if(e.kind==="vault"&&e.cat==="未請款餐費"){e.chk=true;e.nock=true;e.inStart=false}else{e.chk=!!c;e.inStart=!!(c&&st&&num(c.at)<num(st.createdAt))}}
   if(e.kind==="start"){bal=num(e.amt);st=e}else if(bal==null)return;else if(e.kind==="rev"||e.kind==="in")bal+=num(e.amt);else if(e.kind==="draw")bal-=num(e.amt);
   else if((e.kind==="vault"||e.kind==="out")&&e.chk&&!e.inStart)bal-=num(e.amt);
   if(e.kind==="count")e.book=bal});return {bal,E}}
@@ -4877,7 +4906,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
   const dd=x=>x.slice(5).replace("-","/");
   const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"&&e.petty?`<small class="mut">已扣補充零用金 ${fmt(e.petty)}</small>`:esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const outChk=outs.filter(e=>e.chk),outPend=outs.filter(e=>!e.chk);
-  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck"><label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}>${e.inStart?'<small>含起始</small>':""}</label></td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?'<small class="mut" title="未請款餐費不需核銷，直接扣帳上現金">免核銷</small>':`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
   const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat(["其他現金支出"]);
   const form=`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
