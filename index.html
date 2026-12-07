@@ -5450,10 +5450,26 @@ function mplParts(){
     <div class="tbl-wrap"><table class="pl"><thead><tr><th>會計科目</th><th>本月</th><th>占比</th><th>上月</th><th>增減</th><th>增減 %</th><th>本年累計</th><th>累計占比</th></tr></thead><tbody>${body}</tbody></table></div>
     ${cur.capex?`<p class="note">本月另有資產購置 ${fmt(cur.capex)}，屬資本支出，不計入損益。</p>`:""}</div>`;
   const Rc=ratios(cur,miss),Rp=pv?ratios(prev,missingFixed(get,pp,b)):null,Ry=ratios(ytd);
-  const rat=`<div class="panel"><div class="ph"><h2>經營分析指標</h2><span class="sub">占比以營業收入淨額為分母${miss.length?" · 本月人事、占用成本與損益兩平已計入預估未入帳費用":""}</span></div><div class="tbl-wrap"><table class="lst rt"><tr><th>指標</th><th class="r">本月</th><th class="r">上月</th><th class="r">本年累計</th><th>計算方式</th></tr>
-    ${RATIO_DEF.map(([lb,k,ds])=>`<tr><td>${lb}</td><td class="r">${fmtR(k,Rc[k])}</td><td class="r">${Rp?fmtR(k,Rp[k]):"—"}</td><td class="r">${fmtR(k,Ry[k])}</td><td class="ds">${ds}</td></tr>`).join("")}</table></div></div>`;
+  /* 2026-12-07 經營分析指標加「選定期間」：可選任意起訖月份或本季／上季／近 3 月／半年／今年，並和前一段同長度期間比較 */
+  if(!RRG||(RRG.k&&RRG.p!==p))RRG=Object.assign(rrgQuick(RRG&&RRG.k||"q",p),{p});
+  let rf=RRG.f,rt=RRG.t;if(rf>rt)[rf,rt]=[rt,rf];const rS=ymSpan(rf,rt),rL=rS.length,pf=ymAdd(rf,-rL),pt=ymAdd(rf,-1);
+  const rg=sumPL(rS.map(m=>get(m,b))),prg=sumPL(ymSpan(pf,pt).map(m=>get(m,b)));const Rr=rg.n?ratios(rg):null,Rq=prg.n?ratios(prg):null;
+  const rLab=(f,t)=>f===t?f.replace("-","/"):`${f.replace("-","/")}～${t.replace("-","/")}`;
+  const rCtl=`<span class="sp"></span><span class="rrg" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px">期間 <input type="month" class="in" data-rrg="f" value="${rf}" style="width:auto"> ～ <input type="month" class="in" data-rrg="t" value="${rt}" style="width:auto">
+    <span class="seg">${[["q","本季"],["pq","上季"],["3","近 3 月"],["h","半年"],["y","今年"]].map(([k,l])=>`<button type="button" class="${RRG.k===k?"on":""}" data-rrq="${k}">${l}</button>`).join("")}</span></span>`;
+  const rat=`<div class="panel"><div class="ph"><h2>經營分析指標</h2><span class="sub">占比以營業收入淨額為分母${miss.length?" · 本月人事、占用成本與損益兩平已計入預估未入帳費用":""}</span>${rCtl}</div><div class="tbl-wrap"><table class="lst rt"><tr><th>指標</th><th class="r">本月</th><th class="r">上月</th><th class="r">本年累計</th><th class="r" title="${rL} 個月">${rLab(rf,rt)}</th><th class="r" title="前一段同長度期間：${rLab(pf,pt)}">前一期間<br><small>${rLab(pf,pt)}</small></th><th>計算方式</th></tr>
+    ${RATIO_DEF.map(([lb,k,ds])=>`<tr><td>${lb}</td><td class="r">${fmtR(k,Rc[k])}</td><td class="r">${Rp?fmtR(k,Rp[k]):"—"}</td><td class="r">${fmtR(k,Ry[k])}</td><td class="r"><b>${Rr?fmtR(k,Rr[k]):"—"}</b></td><td class="r">${Rq?fmtR(k,Rq[k]):"—"}</td><td class="ds">${ds}</td></tr>`).join("")}
+    <tr><td>營業收入淨額</td><td class="r">${fmt(cur.net)}</td><td class="r">${pv?fmt(prev.net):"—"}</td><td class="r">${fmt(ytd.net)}</td><td class="r"><b>${rg.n?fmt(rg.net):"—"}</b></td><td class="r">${prg.n?fmt(prg.net):"—"}</td><td class="ds">選定期間各月加總後再算比率（多月份不加計預估未入帳費用）</td></tr></table></div></div>`;
   return {title,p,kpis,chk,pl,rat,cur,prev,ytd,miss,est};
 }
+let RRG=null;
+const ymAdd=(p,n)=>{let [y,m]=p.split("-").map(Number);m+=n;while(m<1){m+=12;y--}while(m>12){m-=12;y++}return ymOf(y,m)};
+const ymSpan=(f,t)=>{const o=[];let q=f;for(let i=0;i<60&&q<=t;i++){o.push(q);q=ymAdd(q,1)}return o};
+function rrgQuick(k,p){const y=+p.slice(0,4),m=+p.slice(5),qs=ymOf(y,Math.floor((m-1)/3)*3+1);
+  if(k==="pq")return {f:ymAdd(qs,-3),t:ymAdd(qs,-1),k};if(k==="3")return {f:ymAdd(p,-2),t:p,k};
+  if(k==="h")return {f:ymOf(y,m<=6?1:7),t:p,k};if(k==="y")return {f:ymOf(y,1),t:p,k};return {f:qs,t:p,k:"q"}}
+document.addEventListener("click",e=>{const x=e.target.closest("[data-rrq]");if(!x)return;RRG=Object.assign(rrgQuick(x.dataset.rrq,ymOf(FR.y,FR.m)),{p:ymOf(FR.y,FR.m)});renderMPL()});
+document.addEventListener("change",e=>{const x=e.target.closest("[data-rrg]");if(!x||!/^\d{4}-\d{2}$/.test(x.value))return;RRG=Object.assign({},RRG,{[x.dataset.rrg]:x.value,k:""});renderMPL()});
 function renderMPL(){const P=mplParts();$("mp-title").innerHTML=P.title;
   if(P.empty){$("mp-body").innerHTML=`<div class="empty-state"><p>${ymLabel(P.p)}沒有損益資料。可以用上方 ◀ ▶ 切換月份。</p></div>`;return}
   $("mp-body").innerHTML=P.kpis+(P.chk?`<div style="height:14px"></div>`+P.chk:"")+`<div style="height:14px"></div>`+P.pl+P.rat}
