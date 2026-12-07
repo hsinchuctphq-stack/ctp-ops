@@ -4759,7 +4759,7 @@ function lvHTML(p){const A=opsMonth(p),B=opsMonth(prevYM(p));const net=G=>G?(G.f
   const chg=(a,b)=>{if(!b)return `<span class="lv-c">—</span>`;const d=(a-b)/Math.abs(b)*100;return `<span class="lv-c ${d<0?"dn":"up"}">${d>=0?"▲":"▼"} ${Math.abs(d).toFixed(0)}%</span>`};
   const bar=(v,c)=>`<span class="lv-bar"><span style="width:${Math.max(0,v)/mx*100}%;background:${c}"></span></span>`;
   const tr=(lab,G,P,c,cls="")=>`<tr class="${cls}"><td>${lab}</td><td class="r">${G&&G.sess?fmt(G.sess):"—"}</td><td class="r">${G&&G.heads?fmt(G.heads):"—"}</td><td class="lv-nc">${cls==="lv-sum"&&lab!=="MTT 合計"?"<span></span>":bar(net(G),c)}<b>${G&&G.sess?fmt(net(G)):"—"}</b></td><td class="r">${G&&G.sess?chg(net(G),net(P)):""}</td></tr>`;
-  return `<div class="panel"><div class="ph"><h2>賽事級別表現</h2><span class="sub">${ymLabel(p)} · 淨收入＝服務費 − 賽事優惠 − 活動票券 − 公關票券；比較上月</span><span class="sp"></span><button class="btn sm" type="button" data-lvcsv="m" title="下載本月各級別資料（CSV，可匯入 Google 試算表）">匯出本月 CSV</button><button class="btn sm" type="button" data-lvcsv="y" title="下載今年 1 月到本月，每月每個級別一列">匯出今年 CSV</button><button class="btn sm" type="button" data-go="ops">營運分析 ›</button></div>
+  return `<div class="panel"><div class="ph"><h2>賽事級別表現</h2><span class="sub">${ymLabel(p)} · 淨收入＝服務費 − 賽事優惠 − 活動票券 − 公關票券；比較上月</span><span class="sp"></span><button class="btn sm" type="button" data-lvcsv="m" title="下載本月各級別資料（CSV，可匯入 Google 試算表）">匯出本月 CSV</button><button class="btn sm" type="button" data-lvcsv="y" title="下載今年 1 月到本月，每月每個級別一列">匯出今年 CSV</button><button class="btn sm" type="button" data-anacsv="m" title="財務報表用：本月每個限時級別、每個 MTT 賽事一列，含優惠、獎金、獎池票券與餐點（貼到 116 年財務報表「賽事匯入」）">財務分析 CSV</button><button class="btn sm" type="button" data-go="ops">營運分析 ›</button></div>
     <div class="tbl-wrap"><table class="lst lv-t"><tr><th>級別</th><th class="r">開賽次數</th><th class="r">人次</th><th>淨收入</th><th class="r">vs 上月</th></tr>
     <tr class="lv-gh"><td colspan="5"><i style="background:var(--s1)"></i>限時錦標賽</td></tr>
     ${rows.map(r=>tr(r.k,r.G,r.P,"var(--s1)")).join("")}
@@ -4780,6 +4780,21 @@ function lvCSV(months){const net=G=>G?(G.fee||0)-(G.disc||0)-(G.act||0)-(G.pr||0
 document.addEventListener("click",e=>{const b=e.target.closest("[data-lvcsv]");if(!b)return;const p=ymOf(FR.y,FR.m);
   const ms=b.dataset.lvcsv==="y"?Array.from({length:+p.slice(5)},(_,i)=>p.slice(0,5)+String(i+1).padStart(2,"0")):[p];
   download(b.dataset.lvcsv==="y"?`賽事級別表現_${p.slice(0,4)}年1-${+p.slice(5)}月.csv`:`賽事級別表現_${p}.csv`,lvCSV(ms),"text/csv");toast("已下載賽事級別表現 CSV")});
+/* 2026-12-07 財務分析 CSV（貼到 116 年財務報表「賽事匯入」）：每月每個限時級別、每個 MTT 賽事一列，另加限時餐點一列；金額與損益表同一套算法 */
+const ANA_H=["月份","類型","級別或賽事","買入","場次","人次","免費人次","報名總額","服務費","賽事優惠","活動票券","公關票券","HHJP票券","獎池票券回收","獎金總額","獎池票券發出","獎盃","保底補足","MTT進位","餐點"];
+function anaCSV(months){const L=[];
+  months.forEach(m=>{const G={};let meal=0;
+    store.days().forEach(x=>{if(!x.startsWith(m)||isHist(x))return;const d=loadDay(x),R=compute(d);meal+=R.E.meal;
+      d.sessions.forEach((s,i)=>{if(num(s.n)<=0)return;const c=R.rows[i],mtt=isMTT(s.type);
+        const nm=mtt?((s.name||"").trim()||`MTT ${num(s.buy).toLocaleString("en-US")}`):num(s.buy);const k=(mtt?"M|":"T|")+nm;
+        const g=G[k]=G[k]||{type:mtt?"MTT":"限時",name:nm,buy:{},v:new Array(15).fill(0)};g.buy[num(s.buy)]=1;
+        [1,num(s.n),c.np,c.g,c.fee,num(s.disc),num(s.act),num(s.pr),num(s.jp),num(s.pool),c.prize,c.tkv,c.tro,c.sup,c.round].forEach((v,j)=>g.v[j]+=Math.round(v||0))})});
+    Object.values(G).sort((a,b)=>a.type===b.type?(a.type==="限時"?a.name-b.name:String(a.name).localeCompare(String(b.name),"zh-Hant")):(a.type==="限時"?-1:1))
+      .forEach(g=>L.push([m,g.type,g.name,Object.keys(g.buy).sort((a,b)=>a-b).join("/"),...g.v,0]));
+    if(meal)L.push([m,"限時餐點","限時餐點","",...new Array(15).fill(0),Math.round(meal)])});
+  return "﻿"+[ANA_H,...L].map(r=>r.map(csvq).join(",")).join("\r\n")}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-anacsv]");if(!b)return;const p=ymOf(FR.y,FR.m);
+  download(`財務分析_${p}.csv`,anaCSV([p]),"text/csv");toast("已下載財務分析 CSV")});
 function expSave(k,v){const p=ymOf(FR.y,FR.m),b=EXB||cfg.homeBranch;const [g,x]=k.split("|"),map=EXPMAP[k];if(!map)return;
   const L=expTx(p,b,k);const a=num(v);
   if(!a){if(!L.length)return;TXm=TXm.filter(t=>!L.includes(t))}
