@@ -620,6 +620,23 @@ body{background:var(--bg);color:var(--ink)}
 .cloud-badge.error i,.cloud-badge.denied i,.cloud-badge.nows i{background:#c62828}.cloud-badge.error,.cloud-badge.denied{color:#c62828}
 @keyframes clp{50%{opacity:.35}}
 .cloud-card{margin-bottom:14px}
+/* 2026-12-08 分館與帳號權限 */
+.brand-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.brand-row .cloud-badge{margin-top:6px}
+.venue-box:empty{display:none}
+.venue-box{margin-top:6px;display:inline-flex}
+.venue-chip,.venue-sel{font-size:11px;font-weight:700;border:1px solid var(--gold);color:var(--gold);background:transparent;border-radius:99px;padding:2px 9px;letter-spacing:.04em;font-family:inherit}
+.venue-sel{cursor:pointer;padding:2px 6px}
+.perm-t{width:100%;border-collapse:collapse;font-size:13px}
+.perm-t th,.perm-t td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.perm-t th:first-child,.perm-t td:first-child{text-align:left;white-space:normal;word-break:break-all}
+.perm-t th{font-size:12px;color:var(--muted);font-weight:600}
+.perm-t td input[type=checkbox]{width:17px;height:17px}
+.perm-t .in{min-width:90px;width:100%}
+.perm-t tr.legacy td{background:#fff8e6}
+.perm-t tr.own td{color:var(--muted)}
+.perm-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.perm-mine{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 @media print{.cloud-badge{display:none}}
 
 /* 損益表 v3 */
@@ -827,7 +844,7 @@ body{background:var(--bg);color:var(--ink)}
 
 <header class="appbar">
   <div class="appbar-in">
-    <div class="brand"><b>竹科華人營運管理系統</b><span>OPERATIONS</span><button type="button" id="cloud-badge" class="cloud-badge off"><i></i>只存在這台電腦</button></div>
+    <div class="brand"><b>竹科華人營運管理系統</b><span>OPERATIONS</span><div class="brand-row"><span id="venue-box" class="venue-box"></span><button type="button" id="cloud-badge" class="cloud-badge off"><i></i>只存在這台電腦</button></div></div>
     <nav class="tabs" role="tablist">
       <span class="tab-group">櫃台作業</span>
       <button class="tab" role="tab" data-view="day" aria-selected="true">今日報表</button>
@@ -1539,8 +1556,12 @@ body{background:var(--bg);color:var(--ink)}
       <div class="card-h"><h2>試算表備份</h2><span class="spacer"></span><span id="sh-state"></span></div>
       <div id="sh-body"></div>
     </div>
+    <div class="card cloud-card" id="perm-card" hidden>
+      <div class="card-h"><h2>帳號權限</h2><span class="sub">依 Google 帳號設定能看哪一館、財務報表與現金帳；只有管理者能修改</span></div>
+      <div id="perm-body"></div>
+    </div>
     <div class="card" id="cfpw-card">
-      <div class="card-h"><h2>現金流量表登入密碼</h2><span class="sub">只有下列人員能開啟「現金流量表」頁</span></div>
+      <div class="card-h"><h2>現金帳輸入密碼</h2><span class="sub">有「現金帳輸入」權限的人，解鎖輸入時使用</span></div>
       <div id="cfpw-body"></div>
     </div>
     <div class="grid3">
@@ -1652,24 +1673,48 @@ const P="ctp-hs:";
 const clone=o=>JSON.parse(JSON.stringify(o));
 const uid=()=>Math.random().toString(36).slice(2,9);
 
+/* ================= 分館（2026-12-08） =================
+   竹科、竹北各有自己的日報、零用金、掛帳、財務、現金帳；一次只開一館（VENUE），切換館別會重新載入頁面。
+   程式裡的資料鍵（day:…、vault…）不變；竹北的資料在這台電腦另存為「zb~」開頭（舊資料＝竹科，不搬動）。
+   範圍 scopeOf(k)：shared＝兩館共用（設定 cfg、班表 sched:、活動專案 proj）；fin＝財務（fin:*，fin:xfer 除外，大祕寶頁會寫）；
+   cash＝現金帳（cash、cashchk）；data＝其餘（日報、零用金庫、掛帳…）。雲端依「館別 × 範圍」放在不同集合，由安全規則控管誰能讀寫。 */
+const VENUES={zk:"竹科",zb:"竹北"};
+const VENUE=(()=>{try{return localStorage.getItem("ctp-hs~venue")==="zb"?"zb":"zk"}catch(e){return "zk"}})();
+const VP=VENUE==="zb"?"zb~":"";
+const scopeOf=k=>k==="cfg"||k==="proj"||k.startsWith("sched:")?"shared":k==="cash"||k==="cashchk"?"cash":k.startsWith("fin:")&&k!=="fin:xfer"?"fin":"data";
+const physK=k=>scopeOf(k)==="shared"?k:VP+k;
+/* 帳號權限（登入後由雲端 workspace 文件的 acl 算出，存一份在這台電腦，下次開啟先用）：zk／zb＝竹科／竹北，fin＝財務報表，cashV／cashE＝現金帳觀看／輸入 */
+const PERM_NONE={zk:false,zb:false,fin:false,cashV:false,cashE:false,owner:false,name:""};
+let PERM=(()=>{try{const p=JSON.parse(localStorage.getItem("ctp-hs~perm")||"null");if(p)return Object.assign({},PERM_NONE,p)}catch(e){}return Object.assign({},PERM_NONE,{zk:true})})();
+const FINV=["fin","ops","mpl","year","bs","funds","tx","events","proj","month","yrep"];   // 需要「財務報表」權限的頁面（財務管理選單，現金流量表另計）
+const viewOK=v=>FINV.includes(v)?!!PERM.fin:v==="cfs"?!!(PERM.fin||PERM.cashV||PERM.cashE):true;
+
 /* ================= 儲存 ================= */
 let DATAV=0;   // 資料版本：每次存檔或收到雲端修改就 +1，彙整快取（財務、支援人員名單）依此判斷是否要重算
 const store={
-  get(k){try{return JSON.parse(localStorage.getItem(P+k))}catch(e){return null}},
-  set(k,v){try{localStorage.setItem(P+k,JSON.stringify(v))}catch(e){return false}DATAV++;try{store.hook&&store.hook(k)}catch(e){}return true},
-  del(k){try{localStorage.removeItem(P+k)}catch(e){}DATAV++;try{store.hook&&store.hook(k)}catch(e){}},
-  days(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(P+"day:"))out.push(k.slice((P+"day:").length))}}catch(e){}return out.sort()}
+  get(k){try{return JSON.parse(localStorage.getItem(P+physK(k)))}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(P+physK(k),JSON.stringify(v))}catch(e){return false}DATAV++;try{store.hook&&store.hook(k)}catch(e){}return true},
+  del(k){try{localStorage.removeItem(P+physK(k))}catch(e){}DATAV++;try{store.hook&&store.hook(k)}catch(e){}},
+  days(){const out=[],pre=P+VP+"day:";try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre))out.push(k.slice(pre.length))}}catch(e){}return out.sort()}
 };
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 const DEF_VCATS=["日常消耗品支出","清潔耗材支出","電信費","水電費","勞健保","系統費用","器材費用","員工聚餐","行銷支出","美編文宣支出","非常態人事支出","福利社","場館設備維修","活動支出","其他"];
 const DEF_PEOPLE=["七七","鴨子","JJ","Jimmy","阿申","子皓","ZOEY","阿杰"];
 let cfg=Object.assign({tlt:clone(DEF_TLT),mttList:clone(DEF_MTT),names:DEF_NAMES.slice(),staff:[],jpPer:500,vaultCats:DEF_VCATS.slice(),jpPeriods:[]},store.get("cfg")||{});
+/* 2026-12-08 各館自己的設定：日報所屬館別、試算表備份、各項支出預算。竹科沿用 cfg 裡原本的值；竹北另存在「vcfg」（竹北資料範圍），共用 cfg 裡這幾欄維持竹科的值。 */
+const VCF=["homeBranch","sheet","expBudget"];
+function applyVCfg(){if(VENUE!=="zb")return;const v=store.get("vcfg")||{};VCF.forEach(k=>{if(k in v)cfg[k]=v[k];else delete cfg[k]});
+  if(!Array.isArray(cfg.branches)||!cfg.branches.length)cfg.branches=["竹科旗艦館"];
+  let zb=cfg.branches.find(b=>/竹北/.test(b));if(!zb){cfg.branches.push("竹北館");zb="竹北館"}cfg.homeBranch=zb}
+applyVCfg();
 // 限時賽固定時長：舊設定補上時長與 600 買入
 DEF_TLT.forEach(d=>{const r=cfg.tlt.find(x=>+x.buy===d.buy);if(!r)cfg.tlt.push(JSON.parse(JSON.stringify(d)));else if(r.dur==null||r.dur==="")r.dur=d.dur});cfg.tlt.sort((a,b)=>(+a.buy||1e12)-(+b.buy||1e12));
 if(!Array.isArray(cfg.people))cfg.people=(cfg.staff&&cfg.staff.length?cfg.staff:DEF_PEOPLE).map(name=>({name,role:"",active:true}));
 if(!cfg.vaultCats)cfg.vaultCats=DEF_VCATS.slice();if(!cfg.vaultCats.includes("獎盃支出"))cfg.vaultCats.splice(Math.max(0,cfg.vaultCats.indexOf("活動支出")+1),0,"獎盃支出");if(!cfg.jpPeriods)cfg.jpPeriods=[];
-const saveCfg=()=>store.set("cfg",cfg);
+function saveCfg(){if(VENUE!=="zb")return store.set("cfg",cfg);
+  const sh=store.get("cfg")||{},o=Object.assign({},cfg),v={};VCF.forEach(k=>{if(k in cfg)v[k]=cfg[k];if(k in sh)o[k]=sh[k];else delete o[k]});
+  store.set("vcfg",v);return store.set("cfg",o)}
 
 const todayISO=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 function blankDay(date){return {date,staff:{em:"",ec:"",lm:"",lc:""},sessions:[],
@@ -2169,12 +2214,13 @@ setv.addEventListener("click",e=>{
 $("ref-reset").addEventListener("click",()=>{cfg.tlt=clone(DEF_TLT);cfg.mttList=clone(DEF_MTT);cfg.names=DEF_NAMES.slice();saveCfg();renderSettings();toast("對照表已還原預設")});
 $("bk-export").addEventListener("click",()=>{
   flush();const days={};store.days().forEach(x=>days[x]=store.get("day:"+x));
-  download(`營運管理系統備份_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,cash:CASH,cashchk:CHK,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST}}),"application/json");
+  download(`營運管理系統備份_${VENUES[VENUE]}_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,venue:VENUE,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,cash:CASH,cashchk:CHK,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST}}),"application/json");
   toast("備份已下載");
 });
 $("bk-file").addEventListener("change",e=>{
   const f=e.target.files[0];if(!f)return;const rd=new FileReader();
   rd.onload=()=>{try{const j=JSON.parse(rd.result);if(!j.days)throw 0;
+      if((j.venue||"zk")!==VENUE){toast(`這是${VENUES[j.venue||"zk"]}館的備份，請先切換到${VENUES[j.venue||"zk"]}館再還原`);return}   // 2026-12-08 舊備份沒有 venue＝竹科
       let n=0;Object.entries(j.days).forEach(([k,v])=>{if(v&&v.date){store.set("day:"+k,v);n++}});
       if(j.cfg){cfg=Object.assign(cfg,j.cfg);if(!Array.isArray(cfg.people))cfg.people=(cfg.staff||[]).map(name=>({name,role:"",active:true}));saveCfg()}
       if(Array.isArray(j.vault)){vault=j.vault;saveVault()}
@@ -4909,36 +4955,62 @@ $("b-print").addEventListener("click",()=>{flush();preparePrintHTML(`<div class=
 
 /* ---------- 現金流量表 ---------- */
 const CR={y:null,m:null};
-/* ================= 現金流量表：登入（2026-12-04） =================
-   只有 CF_USERS 能開啟現金流量表頁。密碼不寫在程式裡：在「設定 → 現金流量表登入密碼」設定，
-   存成 cfg.cfPw={姓名:SHA-256(“ctp-cf|姓名|密碼”)}（經 Firebase 同步，只有雲端成員可讀）。
-   登入狀態只存在這個分頁（sessionStorage），關閉分頁或按「登出」即失效。
-   注意：這是畫面鎖，不是真正的權限控管——懂程式的人仍可從瀏覽器資料看到金額。 */
-const CF_USERS=["七七","子皓","振申","鴨子","偉德","NO哥"];
+/* ================= 現金帳權限（2026-12-08 改版，取代 2026-12-04 的 CF_USERS／cfg.cfPw 畫面鎖） =================
+   權限在「設定 → 帳號權限」由管理者依 Google 帳號勾選（PERM，見雲端同步區）：
+   ・現金帳觀看（cashV）：登入 Google 後直接看，不用密碼。
+   ・現金帳輸入（cashE）：要再輸入自己的密碼「解鎖」才能新增、核銷、刪除、盤點；只有輸入權限、沒有觀看權限的人，解鎖後才看得到。
+   密碼由本人設定，存在雲端 workspaces/…/pw/{email}＝{h:SHA-256(“ctp-cf|email|密碼”)}，安全規則只讓本人與管理者讀取。
+   真正的讀寫控管在 Firebase 安全規則（現金帳放在 cash／zbcash 集合），密碼是第二道鎖：防止別人拿已登入的電腦改帳。
+   解鎖狀態只存在這個分頁（sessionStorage），關閉分頁或按「鎖定」即失效。 */
 let CFU=(()=>{try{return sessionStorage.getItem("ctp-cf-u")||""}catch(e){return ""}})();
-const cfPw=()=>cfg.cfPw||{};
-const cfAuthed=()=>!!CFU&&CF_USERS.includes(CFU)&&!!cfPw()[CFU];
+let CFASK=false;   // 檢視中按了「解鎖輸入」
+const cfEmail=()=>CLOUD.user?CLOUD.user.email:"";
+const cfName=()=>PERM.name||cfEmail();
+const cfAuthed=()=>!!PERM.cashE&&!!CFU&&CFU===cfEmail()&&!!CLOUD.pwh;
+const cashCanView=()=>!!PERM.cashV||cfAuthed();
 async function cfHash(name,pw){const b=new TextEncoder().encode("ctp-cf|"+name+"|"+pw);const h=await crypto.subtle.digest("SHA-256",b);return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function cfSetU(u){CFU=u;try{u?sessionStorage.setItem("ctp-cf-u",u):sessionStorage.removeItem("ctp-cf-u")}catch(e){}}
+function cfLoginHTML(){
+  if(!CLOUD.user)return `<p class="note" style="margin:0">請先到「設定 → 雲端同步」用 Google 帳號登入。</p>`;
+  if(!PERM.cashE)return `<p class="note" style="margin:0">這個帳號（${esc(cfEmail())}）沒有現金帳權限，請管理者到「設定 → 帳號權限」開放。</p>`;
+  if(CLOUD.pwh===undefined)return `<p class="note" style="margin:0">讀取密碼設定中…</p>`;
+  if(!CLOUD.pwh)return `<p class="note" style="margin:0 0 10px">第一次使用：請設定你的現金帳輸入密碼（至少 4 碼），之後在這台或其他電腦都用這組密碼解鎖。</p>
+    <div class="cf-lf"><label class="f"><span>新密碼</span><input class="in" id="cfl-p" type="password" autocomplete="new-password"></label>
+    <label class="f"><span>再輸入一次</span><input class="in" id="cfl-p2" type="password" autocomplete="new-password"></label>
+    <button class="btn primary" type="button" id="cfl-set">設定並解鎖</button></div>`;
+  return `<p class="note" style="margin:0 0 10px">${esc(cfName())}，請輸入你的現金帳密碼。</p>
+    <div class="cf-lf"><label class="f"><span>密碼</span><input class="in" id="cfl-p" type="password" autocomplete="current-password"></label>
+    <button class="btn primary" type="button" id="cfl-go">解鎖</button>${PERM.cashV?`<button class="btn" type="button" id="cfl-cancel">取消</button>`:""}</div>
+    <p class="note" style="margin:8px 0 0">忘記密碼請管理者到「設定 → 帳號權限」重設。</p>`}
 function cfGate(){$("cfl-who").innerHTML="";$("c-year").disabled=$("c-month").disabled=$("c-print").disabled=true;$("cl-body").innerHTML="";
-  const set=CF_USERS.filter(n=>cfPw()[n]);
-  $("cf-body").innerHTML=`<div class="panel cf-login"><div class="ph"><h2>🔒 現金流量表需要登入</h2></div>
-    ${set.length?`<p class="note" style="margin:0 0 10px">只有 ${CF_USERS.join("、")} 可以檢視。</p>
-    <div class="cf-lf"><label class="f"><span>姓名</span><select class="in" id="cfl-u">${set.map(n=>`<option>${esc(n)}</option>`).join("")}</select></label>
-    <label class="f"><span>密碼</span><input class="in" id="cfl-p" type="password" autocomplete="current-password"></label>
-    <button class="btn primary" type="button" id="cfl-go">登入</button></div>`
-    :`<p class="note" style="margin:0">尚未設定登入密碼。請先到「設定 → 現金流量表登入密碼」替 ${CF_USERS.join("、")} 設定密碼。</p><button class="btn sm" type="button" data-go="settings" style="margin-top:8px">前往設定</button>`}</div>`}
-async function cfLogin(){const u=$("cfl-u").value,pw=$("cfl-p").value;if(!pw){toast("請輸入密碼");return}
-  if(await cfHash(u,pw)===cfPw()[u]){cfSetU(u);toast(`${u} 已登入`);renderCFS()}else{toast("密碼錯誤");$("cfl-p").value="";$("cfl-p").focus()}}
-document.addEventListener("click",e=>{if(e.target.id==="cfl-go")cfLogin();if(e.target.id==="cf-logout"){cfSetU("");renderCFS();toast("已登出")}});
-document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="cfl-p")cfLogin()});
-function renderCFPw(){const box=$("cfpw-body");if(!box)return;const P=cfPw(),auth=cfAuthed(),canN=n=>!P[n]||auth;   // 未設定的人可直接設定；已設定的要先登入才能改
-  box.innerHTML=(auth||!CF_USERS.some(n=>P[n])?"":`<p class="note" style="margin:0 0 8px">已設定的密碼要修改，請先到「現金流量表」頁用其中一人登入。請盡快把 6 個人都設定好。</p>`)+`<table class="lst"><tr><th>姓名</th><th>狀態</th><th>新密碼</th><th></th></tr>${CF_USERS.map(n=>`<tr><td>${esc(n)}</td><td>${P[n]?'<span class="ok">已設定</span>':'<span class="mut">未設定</span>'}</td><td><input class="in" type="password" autocomplete="new-password" data-cfpw="${esc(n)}" style="width:140px"${canN(n)?"":" disabled"}></td><td>${canN(n)?`<button class="btn sm" type="button" data-cfpwsave="${esc(n)}">儲存</button>`:""}</td></tr>`).join("")}</table>
-  <p class="note">密碼加密後經雲端同步，程式碼裡沒有密碼。登入只在該分頁有效，關閉分頁或按「登出」即失效。這是畫面鎖：可防止一般人看到，但不是銀行等級的權限控管。</p>`}
-document.addEventListener("click",async e=>{const b=e.target.closest("[data-cfpwsave]");if(!b)return;const n=b.dataset.cfpwsave;
-  if(cfPw()[n]&&!cfAuthed()){toast("請先到現金流量表頁登入");return}
-  const inp=document.querySelector(`[data-cfpw="${CSS.escape(n)}"]`);const pw=inp?inp.value.trim():"";if(pw.length<4){toast("密碼至少 4 碼");return}
-  cfg.cfPw=Object.assign({},cfPw(),{[n]:await cfHash(n,pw)});saveCfg();renderCFPw();toast(`已設定 ${n} 的密碼`)});
+  $("cf-body").innerHTML=`<div class="panel cf-login"><div class="ph"><h2>🔒 現金帳需要解鎖</h2></div>${cfLoginHTML()}</div>`}
+async function cfLogin(){const pw=$("cfl-p").value;if(!pw){toast("請輸入密碼");return}
+  if(await cfHash(cfEmail(),pw)===(CLOUD.pwh&&CLOUD.pwh.h)){cfSetU(cfEmail());CFASK=false;toast(`${cfName()} 已解鎖`);renderCFS()}else{toast("密碼錯誤");$("cfl-p").value="";$("cfl-p").focus()}}
+async function cfSetPw(pw,after){const h=await cfHash(cfEmail(),pw);await CLOUD.api.setPw(cfEmail(),h);CLOUD.pwh={h};after&&after()}
+document.addEventListener("click",async e=>{const id=e.target.id;
+  if(id==="cfl-go")cfLogin();
+  if(id==="cf-logout"){cfSetU("");CFASK=false;renderCFS();toast("已鎖定")}
+  if(id==="cf-unlock"){CFASK=true;renderCFS();setTimeout(()=>$("cfl-p")&&$("cfl-p").focus(),30)}
+  if(id==="cfl-cancel"){CFASK=false;renderCFS()}
+  if(id==="cfl-set"){const a=$("cfl-p").value,b=$("cfl-p2").value;if(a.length<4){toast("密碼至少 4 碼");return}if(a!==b){toast("兩次輸入不一樣");return}
+    try{await cfSetPw(a,()=>{cfSetU(cfEmail());CFASK=false;toast("密碼已設定，已解鎖");renderCFS()})}catch(err){toast("設定失敗："+(err&&err.message||err))}}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="cfl-p"&&$("cfl-go"))cfLogin()});
+/* 設定頁「現金帳輸入密碼」：本人修改自己的密碼 */
+function renderCFPw(){const box=$("cfpw-body");if(!box)return;
+  if(!CLOUD.user){box.innerHTML=`<p class="note" style="margin:0">登入 Google 帳號後才能設定。</p>`;return}
+  if(!PERM.cashE){box.innerHTML=`<p class="note" style="margin:0">這個帳號沒有現金帳輸入權限，不需要設定密碼。權限由管理者在上方「帳號權限」設定。</p>`;return}
+  const has=!!CLOUD.pwh;
+  box.innerHTML=`<p class="note" style="margin:0 0 8px">帳號 ${esc(cfEmail())}：${has?'<span class="ok">已設定密碼</span>':'<span class="mut">尚未設定密碼</span>'}。密碼加密後存在雲端，只有你本人與管理者讀得到；程式碼裡沒有密碼。</p>
+    <div class="cf-lf">${has?`<label class="f"><span>目前密碼</span><input class="in" type="password" id="pwc-old" autocomplete="current-password" style="width:140px"></label>`:""}
+    <label class="f"><span>新密碼</span><input class="in" type="password" id="pwc-new" autocomplete="new-password" style="width:140px"></label>
+    <label class="f"><span>再輸入一次</span><input class="in" type="password" id="pwc-new2" autocomplete="new-password" style="width:140px"></label>
+    <button class="btn sm" type="button" id="pwc-save">${has?"修改密碼":"設定密碼"}</button></div>`}
+document.addEventListener("click",async e=>{if(e.target.id!=="pwc-save")return;
+  const n=$("pwc-new").value,n2=$("pwc-new2").value;
+  if(CLOUD.pwh){const o=$("pwc-old").value;if(await cfHash(cfEmail(),o)!==CLOUD.pwh.h){toast("目前密碼不對");return}}
+  if(n.length<4){toast("密碼至少 4 碼");return}if(n!==n2){toast("兩次輸入不一樣");return}
+  try{await cfSetPw(n,()=>{renderCFPw();toast("密碼已更新")})}catch(err){toast("儲存失敗："+(err&&err.message||err))}});
 
 /* ================= 現金流水帳（2026-12-04，仿試算表「現金流量表」） =================
    store「cash」＝[{id,date,kind,amt,cat,desc,note,front,back,reason,by,createdAt}]
@@ -4976,8 +5048,8 @@ function cqHint(d){const T=todayISO(),r=store.get("day:"+T)?cashDayRev(T).amt:0,
 document.addEventListener("input",e=>{const id=e.target.id;if(id==="cq-front"||id==="cq-back"||id==="cq-reason"){CQ[{"cq-front":"front","cq-back":"back","cq-reason":"reason"}[id]]=e.target.value;if(id!=="cq-reason")cqCalc()}});
 document.addEventListener("click",e=>{if(e.target.id!=="cq-save"||!cfAuthed())return;if(!CQ.front.trim()&&!CQ.back.trim()){toast("請輸入金庫實點金額");return}
   const t=num(CQ.front)+num(CQ.back),d=CQBAL==null?0:t-CQBAL;if(d&&!CQ.reason.trim()){toast("有差額，請填差額原因");$("cq-reason").focus();return}
-  CASH.push({id:uid(),date:todayISO(),kind:"count",front:num(CQ.front),back:num(CQ.back),reason:CQ.reason.trim(),by:CFU,createdAt:Date.now()});saveCASH();CQ={front:"",back:"",reason:""};renderCFS();toast("已存為今天的盤點")});
-function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
+  CASH.push({id:uid(),date:todayISO(),kind:"count",front:num(CQ.front),back:num(CQ.back),reason:CQ.reason.trim(),by:cfName(),createdAt:Date.now()});saveCASH();CQ={front:"",back:"",reason:""};renderCFS();toast("已存為今天的盤點")});
+function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO(),ed=cfAuthed();   // ed＝已解鎖、可輸入（2026-12-08）
   const {bal:bEnd,E}=cashBal(end<today?end:today);const inM=e=>e.date>=start&&e.date<=end;
   const st=E.filter(e=>e.kind==="start"),startM=st.filter(inM).slice(-1)[0];
   const open=startM?num(startM.amt):(()=>{const b=cashBal(monthEnd(prevYM(p))).bal;return b})();
@@ -4985,14 +5057,14 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
   const cnt=E.filter(e=>e.kind==="count"&&e.date<=end).slice(-1)[0];
   const act=cnt?num(cnt.front)+num(cnt.back):null,diff=cnt&&cnt.book!=null?act-cnt.book:null;
   const sum=a=>a.reduce((x,e)=>x+num(e.amt),0);
-  const del=e=>e.src==="m"?`<button class="cl-x" type="button" data-cashdel="${e.id}" title="刪除">×</button>`:"";
+  const del=e=>ed&&e.src==="m"?`<button class="cl-x" type="button" data-cashdel="${e.id}" title="刪除">×</button>`:"";
   const dd=x=>x.slice(5).replace("-","/");
   const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"?[e.petty?`已扣補充零用金 ${fmt(e.petty)}`:"",e.late?`已扣逾期請款餐費 ${fmt(e.late)}`:""].filter(Boolean).map(t=>`<small class="mut">${t}</small>`).join("<br>"):esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const outChk=outs.filter(e=>e.chk),outPend=outs.filter(e=>!e.chk);
-  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?`<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷${e.inStart?"<br>含起始":""}</small>`:`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?`<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷${e.inStart?"<br>含起始":""}</small>`:`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}${ed?"":" disabled"}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
   const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat(["其他現金支出"]);
-  const form=`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
+  const form=!ed?`<p class="note" style="margin:10px 0 0">檢視模式。${PERM.cashE?"要新增、核銷或盤點，請按右上「解鎖輸入」。":"新增、核銷、盤點需要「現金帳輸入」權限。"}</p>`:`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
     <div class="cl-fr"><label class="f"><span>日期</span><input class="in" type="date" id="cl-date" value="${today.startsWith(p)?today:end}"></label>
     ${k==="count"||k==="start"?`<label class="f"><span>櫃台金庫</span><input class="in n" id="cl-front" inputmode="numeric"></label><label class="f"><span>後方金庫</span><input class="in n" id="cl-back" inputmode="numeric"></label>${k==="count"?`<label class="f" style="flex:1"><span>差額原因</span><input class="in" id="cl-reason" placeholder="例如：換錢"></label>`:`<label class="f" style="flex:1"><span>說明</span><input class="in" id="cl-desc" placeholder="例如：12/1 開始記帳"></label>`}`
     :`${k==="out"?`<label class="f"><span>支出分類</span><select class="in" id="cl-cat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`:""}
@@ -5014,7 +5086,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
       <label>後方金庫<input class="in n" id="cq-back" inputmode="numeric" value="${CQ.back}"></label><span class="op">＝</span>
       <span class="cq-out" id="cq-out"></span>
       <label class="cq-r">差額原因<input class="in" id="cq-reason" placeholder="有差額時填寫" value="${esc(CQ.reason)}"></label>
-      <button class="btn sm primary" type="button" id="cq-save">存為盤點</button>
+      ${ed?`<button class="btn sm primary" type="button" id="cq-save">存為盤點</button>`:""}
       <p class="note" style="flex-basis:100%;margin:2px 0 0" id="cq-note"></p></div>
     <div class="cl-g">
       <div class="cl-col ci"><h3>收入 <small>${fmt(sum(revs))}</small></h3><div class="tbl-wrap"><table class="lst"><tr><th>日期</th><th>項目</th><th class="r">金額</th><th>備註</th></tr>${revRows||`<tr><td colspan="4" class="mut">本月沒有收入</td></tr>`}</table></div></div>
@@ -5024,25 +5096,29 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO();
     </div>${form}</div>`;CQBAL=cashBal(todayISO()).bal;cqCalc()}
 document.addEventListener("click",e=>{
   const kb=e.target.closest("[data-cashk]");if(kb){CASHK=kb.dataset.cashk;renderCFS();return}
-  const ck=e.target.closest("[data-cashck]");if(ck){if(!cfAuthed()){e.preventDefault();return}const k=ck.dataset.cashck;if(ck.checked)CHK[k]={by:CFU,at:Date.now()};else delete CHK[k];saveCHK();renderCFS();return}
+  const ck=e.target.closest("[data-cashck]");if(ck){if(!cfAuthed()){e.preventDefault();return}const k=ck.dataset.cashck;if(ck.checked)CHK[k]={by:cfName(),at:Date.now()};else delete CHK[k];saveCHK();renderCFS();return}
   const dl=e.target.closest("[data-cashdel]");if(dl){if(!cfAuthed())return;const i=CASH.findIndex(x=>x.id===dl.dataset.cashdel);if(i<0)return;
     if(dl.dataset.armed!=="1"){dl.dataset.armed="1";dl.textContent="確定刪除？";setTimeout(()=>{if(dl.isConnected){dl.dataset.armed="";dl.textContent="×"}},3000);return}
     CASH.splice(i,1);saveCASH();renderCFS();toast("已刪除");return}
   if(e.target.id!=="cl-add"||!cfAuthed())return;
-  const k=CASHK,date=$("cl-date").value||todayISO(),rec={id:uid(),date,kind:k,by:CFU,createdAt:Date.now()};
+  const k=CASHK,date=$("cl-date").value||todayISO(),rec={id:uid(),date,kind:k,by:cfName(),createdAt:Date.now()};
   if(k==="count"||k==="start"){if(!$("cl-front").value.trim()&&!$("cl-back").value.trim()){toast("請輸入櫃台金庫或後方金庫金額");return}rec.front=num($("cl-front").value);rec.back=num($("cl-back").value);
     if(k==="count")rec.reason=$("cl-reason").value.trim();else{rec.amt=rec.front+rec.back;rec.desc=$("cl-desc").value.trim()}}
    // 起始金額分櫃台／後方（2026-12-04），amt＝兩者合計
   else{rec.amt=num($("cl-amt").value);if(!$("cl-amt").value.trim()||(k!=="start"&&rec.amt<=0)){toast("請輸入金額");return}rec.desc=$("cl-desc").value.trim();rec.note=$("cl-note").value.trim();if(k==="out")rec.cat=$("cl-cat").value}
-  if(k==="out"){CHK["c:"+rec.id]={by:CFU,at:Date.now()};saveCHK()}   // 手動現金支出：新增時視為已核銷
+  if(k==="out"){CHK["c:"+rec.id]={by:cfName(),at:Date.now()};saveCHK()}   // 手動現金支出：新增時視為已核銷
   CASH.push(rec);saveCASH();renderCFS();toast(`已新增${CASHKN[k]}`)});
 
 function renderCFS(){
-  if(!cfAuthed()){cfGate();return}
-  $("cfl-who").innerHTML=`<span class="cf-who">🔓 ${esc(CFU)}</span><button class="btn sm" type="button" id="cf-logout">登出</button>`;$("c-year").disabled=$("c-month").disabled=$("c-print").disabled=false;
+  const cv=cashCanView();if(!cv&&!PERM.fin){cfGate();return}   // 只有財務報表權限：看得到下方現金流量表，看不到現金流水帳
+  $("cfl-who").innerHTML=!cv?(PERM.cashE?`<button class="btn sm" type="button" id="cf-unlock">解鎖現金帳</button>`:""):cfAuthed()?`<span class="cf-who">🔓 ${esc(cfName())} 輸入中</span><button class="btn sm" type="button" id="cf-logout">鎖定</button>`
+    :`<span class="cf-who">👁 檢視模式</span>${PERM.cashE?`<button class="btn sm" type="button" id="cf-unlock">解鎖輸入</button>`:""}`;$("c-year").disabled=$("c-month").disabled=$("c-print").disabled=false;
   const D0=allData();initFR(D0.TX);if(CR.y==null){CR.y=FR.y;CR.m=FR.m}
   $("c-year").innerHTML=yearOpts(D0.TX,CR.y);$("c-month").innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}"${i+1===CR.m?" selected":""}>${i+1} 月</option>`).join("");
-  const p=ymOf(CR.y,CR.m);const cf=CF(D0,p,"");renderCash(p);
+  const p=ymOf(CR.y,CR.m);if(cv)renderCash(p);else $("cl-body").innerHTML=PERM.cashE?"":`<p class="note">現金流水帳需要「現金帳觀看」或「現金帳輸入」權限。</p>`;
+  if(CFASK&&!cfAuthed())$("cl-body").insertAdjacentHTML("afterbegin",`<div class="panel cf-login"><div class="ph"><h2>🔒 解鎖現金帳輸入</h2></div>${cfLoginHTML()}</div>`);
+  if(!PERM.fin){$("cf-body").innerHTML=`<p class="note">下方的「現金流量表（直接法）」與資金帳戶餘額需要「財務報表」權限。</p>`;return}   // 2026-12-08
+  const cf=CF(D0,p,"");
   const M=movements(D0.TX,D0.extra);const b0=OPEN&&p>=OPEN.month?fundBal(M,monthEnd(prevYM(p))):null,b1=OPEN&&p>=OPEN.month?fundBal(M,monthEnd(p)):null;
   if(b0&&p===OPEN.month)["counter","vault","bank"].forEach(k=>b0[k]=num(OPEN[k])),b0.total=num(OPEN.counter)+num(OPEN.vault)+num(OPEN.bank);
   const sec=(t,key,code)=>{const o=cf.grp[key];const ks=Object.keys(o).sort((a,b)=>o[b]-o[a]);
@@ -5072,7 +5148,7 @@ function cfDetHTML(label,L){const g={};L.forEach(m=>{const t=m.tx,k=(t.l1||"")+"
       <table class="cfd-i">${A.map(m=>{const t=m.tx;return `<tr><td>${m.date.slice(5).replace("-","/")}</td><td>${esc(t.item||t.note||"")}</td><td class="mut">${esc(SRC[t.src]||t.src||"")}${t.pay?"・"+esc(t.pay):""}${t.period&&t.period!==m.date.slice(0,7)?"・歸屬 "+esc(t.period):""}</td><td class="r ${m.amt<0?"neg":""}">${fmt(m.amt)}</td></tr>`}).join("")}</table></details></td></tr>`}).join("")}</table></details>`}
 const cfList=(arr,msg)=>arr.length?`<table class="lst"><tr><th>付款日</th><th>歸屬</th><th>科目</th><th>項目</th><th class="r">金額</th></tr>${arr.slice(0,15).map(t=>`<tr><td>${t.paydate?t.paydate.slice(5).replace("-","/"):"<span style='color:var(--warn)'>未付</span>"}</td><td>${+t.period.slice(5)} 月</td><td>${esc(t.l2)}</td><td>${esc(t.item||"")}</td><td class="r">${t.dir==="in"?"＋":"−"}${fmt(num(t.amt))}</td></tr>`).join("")}${arr.length>15?`<tr><td colspan="5" style="color:var(--mut);text-align:center">另有 ${arr.length-15} 筆</td></tr>`:""}</table>`:`<p class="note" style="margin:0">${msg}</p>`;
 ["c-year","c-month"].forEach(id=>$(id).addEventListener("change",()=>{CR.y=+$("c-year").value;CR.m=+$("c-month").value;renderCFS()}));
-$("c-print").addEventListener("click",()=>{if(!cfAuthed())return;flush();preparePrintHTML(`<div class="fin finpr"><h1 class="period-title">現金流量表 <small>${ymLabel(ymOf(CR.y,CR.m))}</small></h1>${$("cf-body").innerHTML}${prFoot("現金流量表")}</div>`,false);setTimeout(()=>window.print(),60)});
+$("c-print").addEventListener("click",()=>{if(!cashCanView())return;flush();preparePrintHTML(`<div class="fin finpr"><h1 class="period-title">現金流量表 <small>${ymLabel(ymOf(CR.y,CR.m))}</small></h1>${$("cf-body").innerHTML}${prFoot("現金流量表")}</div>`,false);setTimeout(()=>window.print(),60)});
 
 /* ---------- 資金與月結 ---------- */
 let FM=null;
@@ -5233,7 +5309,7 @@ $("ev-type").addEventListener("click",e=>{const b=e.target.closest("button");if(
 function renderFinSettings(){
   const {TX}=allData();
   $("br-list").innerHTML=cfg.branches.map((b,i)=>`<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span style="flex:1">${esc(b)}${b===cfg.homeBranch?` <span class="chip auto">日報</span>`:""}</span><span style="color:var(--mut);font-size:12px">${TX.filter(t=>t.branch===b).length} 筆交易</span>${cfg.branches.length>1?`<button class="icon-x" data-brdel="${i}" aria-label="刪除">×</button>`:""}</div>`).join("");
-  $("br-home").innerHTML=cfg.branches.map(b=>`<option${b===cfg.homeBranch?" selected":""}>${esc(b)}</option>`).join("");
+  $("br-home").innerHTML=cfg.branches.map(b=>`<option${b===cfg.homeBranch?" selected":""}>${esc(b)}</option>`).join("");$("br-home").disabled=VENUE==="zb";   // 竹北系統的日報固定記在竹北館
   document.querySelectorAll("[data-th]").forEach(el=>el.value=cfg.th[el.dataset.th]);
   $("coa-view").innerHTML=COA.map(c=>`<div><span>${c.code}　${c.no?c.no+"、":""}${c.disp||c.name}</span><div style="font-size:11.5px;color:var(--gold);margin-top:2px">${c.std}</div><div style="font-size:12.5px;color:var(--tx2);margin-top:4px;line-height:1.7">${c.items.map(([k,n])=>`<span style="color:var(--mut)">${k}</span> ${n}`).join("<br>")}</div></div>`).join("");
   const hm=Object.keys(HIST.months||{}).sort();
@@ -5324,7 +5400,7 @@ function toast(msg,undo){
   clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo?6000:3000);
 }
 function showView(v){
-  flush();
+  flush();if(!viewOK(v))v="day";   // 2026-12-08 沒有權限的頁面一律回今日報表
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.view===(v==="sup"?"supay":v)));
   ["day","history","month","yrep","auth","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","funds","play"].forEach(x=>$("view-"+x).hidden=x!==v);
   if(v==="fin")renderFin();
@@ -5520,16 +5596,40 @@ $("dd-tx").addEventListener("click",()=>{if(!DDQ)return;$("dd").hidden=true;show
    做法：這台電腦的瀏覽器仍保留一份完整資料（離線也能用、畫面不用等網路），
    每次存檔就在背景推到 Firestore；別人改的資料由即時監聽拉回來。
    兩人同時改同一筆資料時以「三方合併」處理：各自改到的欄位都保留，
-   場次、零用金、掛帳、交易等清單依 id 合併，同一個欄位兩邊都改才以後存者為準。 */
+   場次、零用金、掛帳、交易等清單依 id 合併，同一個欄位兩邊都改才以後存者為準。
+   2026-12-08 分館與權限：資料依「館別 × 範圍」放在 workspaces/ctp-hsinchu 底下不同集合（COLS），
+   安全規則依 workspace 文件的 acl（每個 Google 帳號一筆 {name,zk,zb,fin,cashV,cashE}）決定能讀寫哪些集合。
+   這台電腦裡的資料鍵＝「實體鍵」pk：竹科與共用照舊（day:2026-12-01、cfg），竹北加「zb~」。待上傳清單與合併基準都用實體鍵。 */
 const FB_BAKED={apiKey:"AIzaSyD8pREJiBxJCX-mCYULOm5rU_e1uNGkOcg",authDomain:"ctphq-oms.firebaseapp.com",projectId:"ctphq-oms",storageBucket:"ctphq-oms.firebasestorage.app",messagingSenderId:"986562916757",appId:"1:986562916757:web:7d17df9b555fc58a8c869c"};               // 部署時可直接貼上 firebaseConfig，同事打開網址就不用再設定
 const WS_ID="ctp-hsinchu";
 const OWNER="samandy910@gmail.com";
 const FB_VER="10.12.2";
-const SK={base:"ctp-hs~b:",pend:"ctp-hs~pending",ts:"ctp-hs~ts",ws:"ctp-hs~ws",conf:"ctp-hs~fbconf",last:"ctp-hs~lastsync"};
+const SK={base:"ctp-hs~b:",pend:"ctp-hs~pending",ts:"ctp-hs~ts",ws:"ctp-hs~ws",conf:"ctp-hs~fbconf",last:"ctp-hs~lastsync",perm:"ctp-hs~perm",venue:"ctp-hs~venue"};
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
 const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
-const CLOUD={conf:null,api:null,user:null,ws:null,state:"off",msg:"",ready:false,pend:new Set(),inflight:new Set(),again:new Set(),due:new Set(),timers:{},unsub:null,lastTs:0,needRender:false,retry:null};
+const CLOUD={conf:null,api:null,user:null,ws:null,state:"off",msg:"",ready:false,pend:new Set(),inflight:new Set(),again:new Set(),due:new Set(),timers:{},unsubs:[],lts:{},needRender:false,retry:null,pwh:undefined,pwList:null};
+
+/* ---------- 分館集合與實體鍵 ---------- */
+const COLS={zk:{data:"kv",fin:"fin",cash:"cash"},zb:{data:"zb",fin:"zbfin",cash:"zbcash"}};   // kv＝原本的集合，舊資料全部屬於竹科
+const colOf=(v,sc)=>sc==="shared"?"shared":COLS[v][sc];
+const pkParse=pk=>pk.startsWith("zb~")?{v:"zb",k:pk.slice(3)}:{v:"zk",k:pk};
+const pkOf=(v,k)=>scopeOf(k)==="shared"?k:(v==="zb"?"zb~":"")+k;
+const pkCol=pk=>{const p=pkParse(pk);return colOf(p.v,scopeOf(p.k))};
+const tsKey=c=>c==="kv"?SK.ts:SK.ts+":"+c;        // 每個集合各自的監聽起點
+const linkKey=c=>c==="kv"?SK.ws:SK.ws+":"+c;      // 這台電腦是否已和該集合做過第一次合併
+const readLocal=pk=>{try{return JSON.parse(lsGet(P+pk))}catch(e){return null}};
+/* 這個帳號對某館某範圍能不能寫（與安全規則一致） */
+function canW(v,sc){if(sc==="shared")return !!(PERM.zk||PERM.zb);if(!PERM[v])return false;return sc==="fin"?!!PERM.fin:sc==="cash"?!!PERM.cashE:true}
+function canR(v,sc){if(sc==="cash")return !!PERM[v]&&!!(PERM.cashV||PERM.cashE);return canW(v,sc)}
+function permOf(ws,email){
+  if(!ws||!email)return Object.assign({},PERM_NONE);
+  const a=(ws.acl||{})[email],own=email===ws.owner,mem=own||(ws.members||[]).includes(email);
+  if(own)return {zk:true,zb:true,fin:true,cashV:true,cashE:true,owner:true,name:a&&a.name||""};
+  if(!mem)return Object.assign({},PERM_NONE);
+  if(!a)return Object.assign({},PERM_NONE,{zk:true,fin:true});   // 還沒設定權限的舊成員：維持原本可以看到的（竹科、財務），與安全規則相同
+  return {zk:!!a.zk,zb:!!a.zb,fin:!!a.fin,cashV:!!a.cashV,cashE:!!a.cashE,owner:false,name:a.name||""};
+}
 
 /* ---------- 三方合併 ---------- */
 const isObj=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
@@ -5549,19 +5649,23 @@ function merge3(b,l,r){
   return l;   // 同一欄位兩邊都改：以這次存檔的為準
 }
 
-/* ---------- 本機副本 ---------- */
-const baseGet=k=>{const s=lsGet(SK.base+k);if(s==null)return undefined;try{return JSON.parse(s)}catch(e){return undefined}};
-const baseSet=(k,v)=>{if(v==null)lsDel(SK.base+k);else lsSet(SK.base+k,JSON.stringify(v))};
-const writeLocal=(k,v)=>{if(v==null)lsDel(P+k);else lsSet(P+k,JSON.stringify(v))};
+/* ---------- 本機副本（參數都是實體鍵） ---------- */
+const baseGet=pk=>{const s=lsGet(SK.base+pk);if(s==null)return undefined;try{return JSON.parse(s)}catch(e){return undefined}};
+const baseSet=(pk,v)=>{if(v==null)lsDel(SK.base+pk);else lsSet(SK.base+pk,JSON.stringify(v))};
+const writeLocal=(pk,v)=>{if(v==null)lsDel(P+pk);else lsSet(P+pk,JSON.stringify(v))};
 const savePend=()=>lsSet(SK.pend,JSON.stringify([...CLOUD.pend]));
-function localKeys(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(P))out.push(k.slice(P.length))}}catch(e){}return out}
+function localPhys(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(P))out.push(k.slice(P.length))}}catch(e){}return out}
+/* 目前這一館（含共用）的資料鍵，給試算表「全部上傳」用 */
+function localKeys(){return localPhys().map(pkParse).filter(p=>scopeOf(p.k)==="shared"||p.v===VENUE).map(p=>p.k)}
+/* 實體鍵若屬於目前畫面這一館（或共用），回傳程式用的資料鍵，否則 null */
+const viewKey=pk=>{const p=pkParse(pk);return scopeOf(p.k)==="shared"||p.v===VENUE?p.k:null};
 
 /* ---------- Firebase 介面 ---------- */
 async function fbCloud(conf){
   const B=`https://www.gstatic.com/firebasejs/${FB_VER}/`;
   const [A,AU,FS]=await Promise.all([import(B+"firebase-app.js"),import(B+"firebase-auth.js"),import(B+"firebase-firestore.js")]);
   const app=A.initializeApp(conf,"ctp");const auth=AU.getAuth(app);const db=FS.getFirestore(app);
-  const wsRef=FS.doc(db,"workspaces",WS_ID);const col=FS.collection(db,"workspaces",WS_ID,"kv");
+  const wsRef=FS.doc(db,"workspaces",WS_ID);const colR=c=>FS.collection(db,"workspaces",WS_ID,c);
   const conv=d=>{const x=d.data()||{};let val=null;if(!x.del){try{val=JSON.parse(x.v)}catch(e){val=null}}
     return {key:d.id,val,del:!!x.del||val==null,ts:x.ts&&x.ts.toMillis?x.ts.toMillis():0,by:x.by||""}};
   return {
@@ -5569,59 +5673,72 @@ async function fbCloud(conf){
     signIn:()=>{const p=new AU.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});return AU.signInWithPopup(auth,p)},
     signOut:()=>AU.signOut(auth),
     getWs:async()=>{const s=await FS.getDoc(wsRef);return s.exists()?s.data():null},
-    createWs:email=>FS.setDoc(wsRef,{owner:email,members:[],createdAt:FS.serverTimestamp()}),
-    setMembers:list=>FS.updateDoc(wsRef,{members:list}),
-    fetchAll:async()=>(await FS.getDocs(col)).docs.map(conv),
-    listen:(since,cb,err)=>FS.onSnapshot(FS.query(col,FS.where("ts",">=",FS.Timestamp.fromMillis(since||0))),snap=>{
+    watchWs:(cb,err)=>FS.onSnapshot(wsRef,s=>cb(s.exists()?s.data():null),err),
+    createWs:email=>FS.setDoc(wsRef,{owner:email,members:[],acl:{},createdAt:FS.serverTimestamp()}),
+    setAcl:(members,acl)=>FS.updateDoc(wsRef,{members,acl}),
+    setWsFlag:o=>FS.updateDoc(wsRef,o),
+    fetchAll:async c=>(await FS.getDocs(colR(c))).docs.map(conv),
+    listIds:async c=>(await FS.getDocs(colR(c))).docs.map(d=>d.id),
+    listen:(c,since,cb,err)=>FS.onSnapshot(FS.query(colR(c),FS.where("ts",">=",FS.Timestamp.fromMillis(since||0))),snap=>{
       const out=[];snap.docChanges().forEach(ch=>{if(ch.type!=="removed"&&!ch.doc.metadata.hasPendingWrites)out.push(conv(ch.doc))});if(out.length)cb(out)},err),
-    push:(key,fn,email)=>FS.runTransaction(db,async tx=>{const ref=FS.doc(col,key);const s=await tx.get(ref);const r=s.exists()?conv(s):null;
+    push:(c,key,fn,email)=>FS.runTransaction(db,async tx=>{const ref=FS.doc(colR(c),key);const s=await tx.get(ref);const r=s.exists()?conv(s):null;
       const merged=fn(r&&!r.del?r.val:undefined,!!(r&&!r.del));
       tx.set(ref,merged==null?{v:"null",del:true,ts:FS.serverTimestamp(),by:email}:{v:JSON.stringify(merged),del:false,ts:FS.serverTimestamp(),by:email});
-      return merged})
+      return merged}),
+    /* 舊資料搬家：kv 裡的共用／財務／現金帳資料搬到各自集合（目標已有資料就不覆蓋），再從 kv 刪除 */
+    move:(key,to)=>FS.runTransaction(db,async tx=>{const src=FS.doc(colR("kv"),key),dst=FS.doc(colR(to),key);const s=await tx.get(src),d=await tx.get(dst);
+      if(!s.exists())return;if(!d.exists())tx.set(dst,Object.assign({},s.data(),{ts:FS.serverTimestamp()}));tx.delete(src)}),
+    getPw:async em=>{const s=await FS.getDoc(FS.doc(db,"workspaces",WS_ID,"pw",em));return s.exists()?s.data():null},
+    setPw:(em,h)=>FS.setDoc(FS.doc(db,"workspaces",WS_ID,"pw",em),{h,at:FS.serverTimestamp()}),
+    delPw:em=>FS.deleteDoc(FS.doc(db,"workspaces",WS_ID,"pw",em)),
+    listPw:async()=>(await FS.getDocs(colR("pw"))).docs.map(d=>d.id)
   };
 }
 
 /* ---------- 推送（背景、最多同時 4 筆） ---------- */
-store.hook=k=>{if(!CLOUD.conf){(CLOUD.early=CLOUD.early||new Set()).add(k);return}CLOUD.pend.add(k);savePend();schedulePush(k);cloudBadge()};
-function schedulePush(k,delay=800){clearTimeout(CLOUD.timers[k]);CLOUD.timers[k]=setTimeout(()=>{delete CLOUD.timers[k];CLOUD.due.add(k);pump()},delay)}
-function pump(){if(!CLOUD.ready)return;for(const k of [...CLOUD.due]){if(CLOUD.inflight.size>=4)break;CLOUD.due.delete(k);pushKey(k)}}
-async function pushKey(k){
-  if(CLOUD.inflight.has(k)){CLOUD.again.add(k);return}
-  const sent=store.get(k),sentS=JSON.stringify(sent??null),base=baseGet(k);
-  CLOUD.inflight.add(k);cloudBadge();
+store.hook=k=>{const pk=physK(k);if(!CLOUD.conf){(CLOUD.early=CLOUD.early||new Set()).add(pk);return}CLOUD.pend.add(pk);savePend();schedulePush(pk);cloudBadge()};
+function schedulePush(pk,delay=800){clearTimeout(CLOUD.timers[pk]);CLOUD.timers[pk]=setTimeout(()=>{delete CLOUD.timers[pk];CLOUD.due.add(pk);pump()},delay)}
+function pump(){if(!CLOUD.ready)return;for(const pk of [...CLOUD.due]){if(CLOUD.inflight.size>=4)break;CLOUD.due.delete(pk);pushKey(pk)}}
+async function pushKey(pk){
+  const p=pkParse(pk),sc=scopeOf(p.k);
+  if(!canW(p.v,sc)){CLOUD.pend.delete(pk);savePend();cloudBadge();return}   // 沒有權限的資料只留在這台電腦
+  if(CLOUD.inflight.has(pk)){CLOUD.again.add(pk);return}
+  const sent=readLocal(pk),sentS=JSON.stringify(sent??null),base=baseGet(pk),vk=viewKey(pk);
+  CLOUD.inflight.add(pk);cloudBadge();
   try{
-    const merged=await CLOUD.api.push(k,(remote,exists)=>!exists?sent:(sent==null?null:merge3(base,sent,remote)),CLOUD.user.email);
-    baseSet(k,merged);
-    const now=store.get(k);
-    if(JSON.stringify(now??null)===sentS){CLOUD.pend.delete(k);if(JSON.stringify(merged??null)!==sentS){writeLocal(k,merged);changed([k])}}
-    else{writeLocal(k,merge3(sent,now,merged));changed([k]);schedulePush(k,300)}
+    const merged=await CLOUD.api.push(colOf(p.v,sc),p.k,(remote,exists)=>!exists?sent:(sent==null?null:merge3(base,sent,remote)),CLOUD.user.email);
+    baseSet(pk,merged);
+    const now=readLocal(pk);
+    if(JSON.stringify(now??null)===sentS){CLOUD.pend.delete(pk);if(JSON.stringify(merged??null)!==sentS){writeLocal(pk,merged);vk&&changed([vk])}}
+    else{writeLocal(pk,merge3(sent,now,merged));vk&&changed([vk]);schedulePush(pk,300)}
     savePend();lsSet(SK.last,String(Date.now()));if(CLOUD.state==="error"||CLOUD.state==="offline")setCloud("online");
   }catch(e){
     const denied=/permission/i.test(String(e&&(e.code||e.message)));
     setCloud(denied?"denied":"offline",denied?"沒有寫入權限":"");
     clearTimeout(CLOUD.retry);CLOUD.retry=setTimeout(()=>CLOUD.pend.forEach(x=>schedulePush(x,0)),10000);
-  }finally{CLOUD.inflight.delete(k);if(CLOUD.again.delete(k))schedulePush(k,0);pump();cloudBadge()}
+  }finally{CLOUD.inflight.delete(pk);if(CLOUD.again.delete(pk))schedulePush(pk,0);pump();cloudBadge()}
 }
-window.addEventListener("online",()=>CLOUD.pend.forEach(k=>schedulePush(k,0)));
+window.addEventListener("online",()=>CLOUD.pend.forEach(pk=>schedulePush(pk,0)));
 
-/* ---------- 收到別人的修改 ---------- */
-function applyRemote(list){
+/* ---------- 收到別人的修改（v＝這個集合屬於哪一館） ---------- */
+function applyRemote(list,c,v){
   flush();
   const ch=[];
   list.forEach(d=>{
-    if(d.ts>CLOUD.lastTs)CLOUD.lastTs=d.ts;
-    const k=d.key,val=d.del?null:d.val,cur=store.get(k),curS=JSON.stringify(cur??null);
-    if(CLOUD.pend.has(k)||CLOUD.inflight.has(k)){const m=merge3(baseGet(k),cur??undefined,val??undefined);baseSet(k,val);
-      if(JSON.stringify(m??null)!==curS){writeLocal(k,m);ch.push(k)}return}
-    baseSet(k,val);if(JSON.stringify(val??null)!==curS){writeLocal(k,val);ch.push(k)}
+    if(d.ts>(CLOUD.lts[c]||0))CLOUD.lts[c]=d.ts;
+    if(c==="kv"&&scopeOf(d.key)!=="data")return;   // kv 裡搬家前留下的舊共用／財務資料，不再使用
+    const pk=pkOf(v,d.key),val=d.del?null:d.val,cur=readLocal(pk),curS=JSON.stringify(cur??null),vk=viewKey(pk);
+    if(CLOUD.pend.has(pk)||CLOUD.inflight.has(pk)){const m=merge3(baseGet(pk),cur??undefined,val??undefined);baseSet(pk,val);
+      if(JSON.stringify(m??null)!==curS){writeLocal(pk,m);vk&&ch.push(vk)}return}
+    baseSet(pk,val);if(JSON.stringify(val??null)!==curS){writeLocal(pk,val);vk&&ch.push(vk)}
   });
-  lsSet(SK.ts,String(CLOUD.lastTs));lsSet(SK.last,String(Date.now()));
+  lsSet(tsKey(c),String(CLOUD.lts[c]||0));lsSet(SK.last,String(Date.now()));
   if(ch.length)changed(ch);
 }
 function changed(keys){
   CACHE=null;DATAV++;SUPN=null;let day=false;
   keys.forEach(k=>{
-    if(k==="cfg"){const c=store.get("cfg");if(c)Object.assign(cfg,c);(cfg.people||[]).forEach(normPerson)}
+    if(k==="cfg"||k==="vcfg"){const c=store.get("cfg");if(c)Object.assign(cfg,c);applyVCfg();(cfg.people||[]).forEach(normPerson)}
     else if(k==="vault")vault=store.get("vault")||[];
     else if(k==="credit")credit=store.get("credit")||[];
     else if(k==="fin:tx")TXm=store.get(k)||[];
@@ -5664,44 +5781,81 @@ function rerender(){
   if(key){const el=document.querySelector(key);if(el&&el!==document.activeElement){el.focus({preventScroll:true});try{sel&&el.setSelectionRange(sel[0],sel[1])}catch(e){}}}
 }
 
+/* ---------- 權限套用到畫面：選單、館別切換、清掉沒權限的本機資料 ---------- */
+function applyPerm(){
+  document.querySelectorAll(".tab[data-view]").forEach(t=>{t.hidden=!viewOK(t.dataset.view)});
+  document.querySelectorAll(".tab-group").forEach(g=>{let n=g.nextElementSibling,any=false;while(n&&!n.classList.contains("tab-group")){if(!n.hidden)any=true;n=n.nextElementSibling}g.hidden=!any});
+  const vb=$("venue-box");if(vb){const both=PERM.zk&&PERM.zb;
+    vb.innerHTML=both?`<select id="venue-sel" class="venue-sel" title="切換館別（會重新載入）">${Object.keys(VENUES).map(v=>`<option value="${v}"${v===VENUE?" selected":""}>${VENUES[v]}館</option>`).join("")}</select>`:`<span class="venue-chip">${VENUES[VENUE]}館</span>`}
+  if(typeof curView!=="undefined"&&!viewOK(curView))showView("day");
+}
+function purgeLocal(){   // 沒有財務／現金帳權限：刪掉這台電腦裡留著的那些資料（雲端不受影響）
+  const gone=[];
+  localPhys().forEach(pk=>{const p=pkParse(pk),sc=scopeOf(p.k);if((sc==="fin"||sc==="cash")&&!canR(p.v,sc)){lsDel(P+pk);lsDel(SK.base+pk);CLOUD.pend.delete(pk);const vk=viewKey(pk);vk&&gone.push(vk)}});
+  ["zk","zb"].forEach(v=>["fin","cash"].forEach(sc=>{if(!canR(v,sc)){const c=colOf(v,sc);lsDel(linkKey(c));lsDel(tsKey(c))}}));
+  if(gone.length){savePend();changed(gone)}
+}
+document.addEventListener("change",e=>{if(e.target.id!=="venue-sel")return;const v=e.target.value;if(v===VENUE)return;
+  flush();lsSet(SK.venue,v);toast(`切換到${VENUES[v]}館…`);setTimeout(()=>location.reload(),150)});
+
 /* ---------- 連線流程 ---------- */
 function setCloud(state,msg){CLOUD.state=state;CLOUD.msg=msg||"";cloudBadge();if(curView==="settings")renderCloud()}
 async function cloudInit(){
   let conf=FB_BAKED;if(!conf){try{conf=JSON.parse(lsGet(SK.conf)||"null")}catch(e){conf=null}}
-  CLOUD.conf=conf;
+  CLOUD.conf=conf;applyPerm();
   if(!conf){setCloud("off");return}
   try{CLOUD.pend=new Set(JSON.parse(lsGet(SK.pend)||"[]"))}catch(e){CLOUD.pend=new Set()}
-  CLOUD.lastTs=+lsGet(SK.ts)||0;
-  if(CLOUD.early){CLOUD.early.forEach(k=>CLOUD.pend.add(k));CLOUD.early=null;savePend()}
+  if(CLOUD.early){CLOUD.early.forEach(pk=>CLOUD.pend.add(pk));CLOUD.early=null;savePend()}
   setCloud("loading");
   try{CLOUD.api=await fbCloud(conf)}catch(e){setCloud("error","無法載入 Firebase，請確認網路或設定內容");return}
   CLOUD.api.onAuth(async u=>{
-    CLOUD.user=u;CLOUD.ready=false;if(CLOUD.unsub){CLOUD.unsub();CLOUD.unsub=null}
+    CLOUD.user=u;CLOUD.ready=false;CLOUD.unsubs.forEach(f=>{try{f()}catch(e){}});CLOUD.unsubs=[];CLOUD.pwh=undefined;CLOUD.pwList=null;
     if(!u){setCloud("signedout");return}
     setCloud("loading");
     let ws;
     try{ws=await CLOUD.api.getWs();
-      if(!ws){if(u.email!==OWNER){setCloud("nows");return}await CLOUD.api.createWs(u.email);ws={owner:u.email,members:[]}}
+      if(!ws){if(u.email!==OWNER){setCloud("nows");return}await CLOUD.api.createWs(u.email);ws={owner:u.email,members:[],acl:{}}}
     }catch(e){setCloud(/permission/i.test(String(e&&(e.code||e.message)))?"denied":"error",String(e&&e.message||e));return}
-    CLOUD.ws=ws;
-    try{if(lsGet(SK.ws)!==WS_ID)await firstLink()}catch(e){setCloud("error","第一次同步失敗："+(e&&e.message||e));return}
+    CLOUD.ws=ws;PERM=permOf(ws,u.email);lsSet(SK.perm,JSON.stringify(PERM));
+    if(!PERM.zk&&!PERM.zb){applyPerm();setCloud("denied","這個帳號沒有任何一館的權限");return}
+    if(!PERM[VENUE]){lsSet(SK.venue,VENUE==="zk"?"zb":"zk");location.reload();return}   // 只有另一館的權限：自動切過去
+    purgeLocal();applyPerm();
+    if(PERM.owner&&!ws.mig2){try{await migrateLegacy();ws.mig2=true}catch(e){setCloud("error","舊資料搬家失敗："+(e&&e.message||e));return}}
+    const cols=[["shared","zk","shared"],[colOf(VENUE,"data"),VENUE,"data"]];
+    if(canR(VENUE,"fin"))cols.push([colOf(VENUE,"fin"),VENUE,"fin"]);
+    if(canR(VENUE,"cash"))cols.push([colOf(VENUE,"cash"),VENUE,"cash"]);
+    try{for(const [c,v,sc] of cols){CLOUD.lts[c]=+lsGet(tsKey(c))||0;if(lsGet(linkKey(c))!==WS_ID)await firstLink(c,v,sc)}}
+    catch(e){setCloud(/permission/i.test(String(e&&(e.code||e.message)))?"denied":"error","第一次同步失敗："+(e&&e.message||e));return}
     CLOUD.ready=true;setCloud("online");
-    CLOUD.unsub=CLOUD.api.listen(CLOUD.lastTs,applyRemote,e=>{const c=String(e&&(e.code||e.message)||e);setCloud(/unavailable|network|offline/i.test(c)?"offline":/permission/i.test(c)?"denied":"error",String(e&&e.message||e))});
-    CLOUD.pend.forEach(k=>schedulePush(k,0));
+    cols.forEach(([c,v])=>CLOUD.unsubs.push(CLOUD.api.listen(c,CLOUD.lts[c],L=>applyRemote(L,c,v),e=>{const x=String(e&&(e.code||e.message)||e);setCloud(/unavailable|network|offline/i.test(x)?"offline":/permission/i.test(x)?"denied":"error",String(e&&e.message||e))})));
+    /* 權限被管理者修改時：重新整理一次，讓選單與資料範圍跟著變 */
+    CLOUD.unsubs.push(CLOUD.api.watchWs(w=>{if(!w)return;CLOUD.ws=w;const np=permOf(w,u.email);
+      if(!jsame(np,PERM)){const reload=["zk","zb","fin","cashV","cashE"].some(k=>!!np[k]!==!!PERM[k]);PERM=np;lsSet(SK.perm,JSON.stringify(PERM));if(reload){toast("你的權限已更新，重新載入中…");flush();setTimeout(()=>location.reload(),1200);return}}
+      if(curView==="settings")renderCloud()},()=>{}));
+    CLOUD.pend.forEach(pk=>schedulePush(pk,0));
+    if(PERM.cashE){try{CLOUD.pwh=await CLOUD.api.getPw(u.email)}catch(e){CLOUD.pwh=null}}else CLOUD.pwh=null;
+    if(curView==="cfs")renderCFS();if(curView==="settings")renderCloud();
   });
 }
-async function firstLink(){
-  const remote=(await CLOUD.api.fetchAll()).filter(d=>!d.del);
-  const rmap=new Map(remote.map(d=>[d.key,d]));
+/* 舊資料搬家（管理者第一次用新版登入時做一次）：kv 只留竹科的日報、零用金等；共用設定、財務、現金帳搬到各自集合 */
+async function migrateLegacy(){
+  const ids=await CLOUD.api.listIds("kv");let n=0;
+  for(const id of ids){const sc=scopeOf(id);if(sc==="data")continue;await CLOUD.api.move(id,colOf("zk",sc));n++}
+  await CLOUD.api.setWsFlag({mig2:true});if(n)toast(`已把 ${n} 筆共用／財務／現金帳資料搬到分開的雲端位置`);
+}
+async function firstLink(c,v,sc){
+  const remote=(await CLOUD.api.fetchAll(c)).filter(d=>!d.del&&(c!=="kv"||scopeOf(d.key)==="data"));
+  const rmap=new Map(remote.map(d=>[pkOf(v,d.key),d]));
   flush();
-  if(rmap.size&&store.days().length){try{$("bk-export").click()}catch(e){}}   // 合併前先留一份這台電腦的備份
-  localKeys().forEach(k=>{if(!rmap.has(k))CLOUD.pend.add(k)});
-  rmap.forEach((d,k)=>{const loc=store.get(k);baseSet(k,d.val);
-    if(loc==null||k.startsWith("day:")){writeLocal(k,d.val);CLOUD.pend.delete(k);return}
-    const m=merge3(undefined,d.val,loc);writeLocal(k,m);if(jsame(m,d.val))CLOUD.pend.delete(k);else CLOUD.pend.add(k)});
-  CLOUD.lastTs=remote.reduce((a,d)=>Math.max(a,d.ts),0);lsSet(SK.ts,String(CLOUD.lastTs));
-  savePend();lsSet(SK.ws,WS_ID);lsSet(SK.last,String(Date.now()));
-  changed(["cfg","vault","credit","fin:tx","fin:ev","fin:ovr","fin:evmeta","fin:xfer","fin:recv","fin:close","fin:open","fin:hist","day:"+D.date]);
+  if(sc==="data"&&v===VENUE&&rmap.size&&store.days().length){try{$("bk-export").click()}catch(e){}}   // 合併前先留一份這台電腦的備份
+  const mine=pk=>{const p=pkParse(pk),s=scopeOf(p.k);return s===sc&&(sc==="shared"||p.v===v)};
+  localPhys().forEach(pk=>{if(mine(pk)&&!rmap.has(pk))CLOUD.pend.add(pk)});
+  rmap.forEach((d,pk)=>{const loc=readLocal(pk);baseSet(pk,d.val);
+    if(loc==null||pkParse(pk).k.startsWith("day:")){writeLocal(pk,d.val);CLOUD.pend.delete(pk);return}
+    const m=merge3(undefined,d.val,loc);writeLocal(pk,m);if(jsame(m,d.val))CLOUD.pend.delete(pk);else CLOUD.pend.add(pk)});
+  CLOUD.lts[c]=remote.reduce((a,d)=>Math.max(a,d.ts),0);lsSet(tsKey(c),String(CLOUD.lts[c]));
+  savePend();lsSet(linkKey(c),WS_ID);lsSet(SK.last,String(Date.now()));
+  changed(["cfg","vcfg","vault","credit","fin:tx","fin:ev","fin:ovr","fin:evmeta","fin:xfer","fin:recv","fin:close","fin:open","fin:hist","proj","supx","supbk","authreq","cash","cashchk","day:"+D.date]);
 }
 
 /* ---------- 狀態顯示 ---------- */
@@ -5714,6 +5868,8 @@ function cloudBadge(){
   el.className="cloud-badge "+cls;el.innerHTML=`<i></i>${esc(txt)}`;
   el.title=CLOUD.user?`雲端帳號：${CLOUD.user.email}`:"按這裡設定雲端同步";
 }
+const PERM_COLS=[["zk","竹科"],["zb","竹北"],["fin","財務報表"],["cashV","現金帳觀看"],["cashE","現金帳輸入"]];
+const permTags=p=>PERM_COLS.filter(([k])=>p[k]).map(([,n])=>n);
 function renderCloud(){
   const el=$("cc-body");if(!el)return;
   $("cc-state").className="chip"+(CLOUD.state==="online"?" ok":"");$("cc-state").textContent=CL_TEXT[CLOUD.state]||"";
@@ -5721,23 +5877,53 @@ function renderCloud(){
   if(!CLOUD.conf){
     el.innerHTML=`<p class="note" style="margin-top:0">目前資料只存在這台電腦。設定 Firebase 後，所有登入的同事會共用同一份資料，任何一台電腦存檔，其他人幾秒內就會看到。</p>
       <label class="f"><span>貼上 Firebase 網頁應用程式設定（firebaseConfig）</span><textarea class="in" id="cc-conf" rows="6" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }'></textarea></label>
-      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary" type="button" id="cc-save">儲存並連線</button></div>`;return}
-  const isOwner=CLOUD.user&&CLOUD.ws&&CLOUD.user.email===CLOUD.ws.owner;
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn primary" type="button" id="cc-save">儲存並連線</button></div>`;renderPerm();return}
   const msg={signedout:"請用 Google 帳號登入，登入後才會開始同步。登入前填的資料會先存在這台電腦，登入後自動上傳。",
-    denied:`這個 Google 帳號（${esc(CLOUD.user?CLOUD.user.email:"")}）還不是成員，請管理者在這裡把它加入成員名單。`,
+    denied:`這個 Google 帳號（${esc(CLOUD.user?CLOUD.user.email:"")}）${CLOUD.msg&&!/寫入/.test(CLOUD.msg)?esc(CLOUD.msg):"沒有權限"}。請管理者在「帳號權限」把它加入並勾選館別。`,
     nows:`雲端還沒建立。請管理者（${esc(OWNER)}）先登入一次。`,
     error:"同步發生錯誤："+esc(CLOUD.msg),offline:"目前離線，資料先存在這台電腦，恢復連線後會自動上傳。",loading:"連線中…",
-    online:`已連線，最後同步 ${lastTxt}${CLOUD.pend.size?`，${CLOUD.pend.size} 筆等待上傳`:""}。`}[CLOUD.state]||"";
+    online:`已連線（${VENUES[VENUE]}館），最後同步 ${lastTxt}${CLOUD.pend.size?`，${CLOUD.pend.size} 筆等待上傳`:""}。`}[CLOUD.state]||"";
+  const tags=CLOUD.user&&CLOUD.ws?permTags(PERM):[];
   el.innerHTML=`<p class="note" style="margin-top:0">${msg}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
       ${CLOUD.user?`<span class="chip">${esc(CLOUD.user.email)}</span><button class="btn sm" type="button" id="cc-out">登出</button>`:`<button class="btn primary" type="button" id="cc-in">用 Google 登入</button>`}
       ${CLOUD.ready?`<button class="btn sm" type="button" id="cc-now">立即同步</button>`:""}
       ${FB_BAKED?"":`<button class="btn sm" type="button" id="cc-reset">更換 Firebase 設定</button>`}
     </div>
-    ${isOwner?`<div style="margin-top:14px"><div style="font-weight:700;margin-bottom:6px">成員名單 <small style="font-weight:400;color:var(--muted)">只有名單上的 Google 帳號能讀寫資料；管理者：${esc(CLOUD.ws.owner)}</small></div>
-      ${(CLOUD.ws.members||[]).map((m,i)=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)"><span style="flex:1">${esc(m)}</span><button class="icon-x" type="button" data-ccdel="${i}" aria-label="移除">×</button></div>`).join("")||`<p class="note" style="margin:0">還沒有加入同事。</p>`}
-      <form id="cc-add" style="display:flex;gap:8px;margin-top:8px"><input class="in" id="cc-email" type="email" placeholder="同事的 Gmail，例如 name@gmail.com" style="flex:1"><button class="btn" type="submit">加入成員</button></form></div>`:""}`;
+    ${CLOUD.user&&CLOUD.ws?`<div class="perm-mine"><span class="note" style="margin:0">你的權限：</span>${tags.length?tags.map(t=>`<span class="chip ok">${t}</span>`).join(""):`<span class="chip">無</span>`}${PERM.owner?`<span class="chip">管理者</span>`:""}</div>`:""}`;
+  renderPerm();
 }
+/* ---------- 帳號權限表（管理者） ---------- */
+let ACLD=null;   // 編輯中的權限草稿 {email:{name,zk,zb,fin,cashV,cashE}}；按「儲存權限」才寫入雲端
+function aclFromWs(){const ws=CLOUD.ws||{},a=ws.acl||{},o={};
+  [...new Set([...(ws.members||[]),...Object.keys(a)])].filter(em=>em!==ws.owner).forEach(em=>{o[em]=a[em]?Object.assign({name:""},a[em]):{name:"",zk:true,zb:false,fin:true,cashV:false,cashE:false,legacy:true}});return o}
+function renderPerm(){
+  const card=$("perm-card"),el=$("perm-body");if(!card||!el)return;
+  const own=!!(CLOUD.user&&CLOUD.ws&&CLOUD.user.email===CLOUD.ws.owner);card.hidden=!own;if(!own)return;
+  if(!ACLD)ACLD=aclFromWs();
+  if(CLOUD.pwList==null){CLOUD.pwList=[];CLOUD.api.listPw().then(l=>{CLOUD.pwList=l;renderPerm()}).catch(()=>{})}
+  const dirty=!jsame(ACLD,aclFromWs());
+  const ck=(em,k,v)=>`<input type="checkbox" data-pm="${esc(em)}" data-pk="${k}"${v?" checked":""}>`;
+  const rows=Object.keys(ACLD).sort().map(em=>{const a=ACLD[em],pw=CLOUD.pwList.includes(em);
+    return `<tr class="${a.legacy?"legacy":""}"><td>${esc(em)}${a.legacy?`<br><small class="mut">尚未設定（目前預設：竹科＋財務）</small>`:""}</td>
+      <td><input class="in" data-pmname="${esc(em)}" value="${esc(a.name||"")}" placeholder="姓名"></td>
+      ${PERM_COLS.map(([k])=>`<td>${ck(em,k,a[k])}</td>`).join("")}
+      <td>${a.cashE||pw?(pw?`<span class="ok">已設定</span> <button class="btn sm" type="button" data-pwreset="${esc(em)}">重設</button>`:`<span class="mut">未設定</span>`):`<span class="mut">—</span>`}</td>
+      <td><button class="icon-x" type="button" data-pmdel="${esc(em)}" aria-label="移除">×</button></td></tr>`}).join("");
+  el.innerHTML=`<p class="note" style="margin-top:0">只有名單上的 Google 帳號能讀寫資料，且只會看到勾選的館別。<b>兩館都勾</b>的人可在左上角切換竹科／竹北，並預設可看現金帳。「現金帳輸入」的人第一次解鎖時自己設定密碼。</p>
+    <div class="tbl-wrap"><table class="perm-t"><tr><th>Google 帳號</th><th>姓名</th>${PERM_COLS.map(([,n])=>`<th>${n}</th>`).join("")}<th>輸入密碼</th><th></th></tr>
+      <tr class="own"><td>${esc(CLOUD.ws.owner)}</td><td>管理者</td>${PERM_COLS.map(()=>`<td>✓</td>`).join("")}<td>${CLOUD.pwList.includes(CLOUD.ws.owner)?'<span class="ok">已設定</span>':'<span class="mut">未設定</span>'}</td><td></td></tr>
+      ${rows||`<tr><td colspan="9" class="mut">還沒有加入同事。</td></tr>`}</table></div>
+    <form id="cc-add" class="perm-acts"><input class="in" id="cc-email" type="email" placeholder="同事的 Gmail，例如 name@gmail.com" style="flex:1;min-width:220px"><input class="in" id="cc-name" placeholder="姓名" style="width:110px"><button class="btn" type="submit">加入</button></form>
+    <div class="perm-acts"><button class="btn primary" type="button" id="pm-save"${dirty?"":" disabled"}>儲存權限</button>${dirty?`<button class="btn" type="button" id="pm-undo">還原</button><span class="note" style="margin:0;color:var(--bad)">尚未儲存</span>`:`<span class="note" style="margin:0">權限已是最新</span>`}</div>
+    <p class="note">財務報表＝財務管理選單（財務總覽、損益表、交易資料等）；現金帳觀看＝不用密碼直接看現金流量表頁的現金流水帳；現金帳輸入＝解鎖後可新增、核銷、盤點。權限由雲端安全規則把關，不只是隱藏畫面。</p>`;
+}
+document.addEventListener("change",e=>{const t=e.target;
+  if(t.dataset&&t.dataset.pm&&ACLD){const a=ACLD[t.dataset.pm];if(!a)return;const was=a.zk&&a.zb;a[t.dataset.pk]=t.checked;delete a.legacy;
+    if(!was&&a.zk&&a.zb&&(t.dataset.pk==="zk"||t.dataset.pk==="zb"))a.cashV=true;   // 兩館權限預設可直接看現金帳
+    renderPerm()}});
+document.addEventListener("input",e=>{const t=e.target;if(t.dataset&&t.dataset.pmname&&ACLD&&ACLD[t.dataset.pmname]){ACLD[t.dataset.pmname].name=t.value.trim();delete ACLD[t.dataset.pmname].legacy;
+  const b=$("pm-save");if(b)b.disabled=false}});
 document.addEventListener("click",async e=>{
   const t=e.target;
   if(t.closest("#cloud-badge")){showView("settings");setTimeout(()=>$("cloud-card")&&$("cloud-card").scrollIntoView({block:"start"}),50);return}
@@ -5746,23 +5932,30 @@ document.addEventListener("click",async e=>{
     if(!conf||!conf.apiKey||!conf.projectId){toast("設定格式不對：請貼上包含 apiKey、projectId 的 firebaseConfig");return}
     lsSet(SK.conf,JSON.stringify(conf));toast("已儲存，正在連線…");cloudInit();return}
   if(t.id==="cc-in"){try{await CLOUD.api.signIn()}catch(err){toast("登入沒有完成："+(err&&err.code||err))}return}
-  if(t.id==="cc-out"){flush();if(CLOUD.pend.size&&!t.dataset.armed){t.dataset.armed="1";t.textContent=`還有 ${CLOUD.pend.size} 筆沒上傳，再按一次登出`;return}await CLOUD.api.signOut();return}
-  if(t.id==="cc-now"){flush();CLOUD.pend.forEach(k=>schedulePush(k,0));toast("已開始同步");return}
+  if(t.id==="cc-out"){flush();if(CLOUD.pend.size&&!t.dataset.armed){t.dataset.armed="1";t.textContent=`還有 ${CLOUD.pend.size} 筆沒上傳，再按一次登出`;return}cfSetU("");ACLD=null;await CLOUD.api.signOut();return}
+  if(t.id==="cc-now"){flush();CLOUD.pend.forEach(pk=>schedulePush(pk,0));toast("已開始同步");return}
   if(t.id==="cc-reset"){if(!t.dataset.armed){t.dataset.armed="1";t.textContent="再按一次確認更換";return}
     lsDel(SK.conf);lsDel(SK.ws);location.reload();return}
-  const d=t.closest("[data-ccdel]");if(d&&CLOUD.ws){const list=(CLOUD.ws.members||[]).slice();const rm=list.splice(+d.dataset.ccdel,1)[0];
-    try{await CLOUD.api.setMembers(list);CLOUD.ws.members=list;renderCloud();toast(`已移除 ${rm}`)}catch(err){toast("移除失敗："+(err&&err.message||err))}}
+  const d=t.closest("[data-pmdel]");if(d&&ACLD){const em=d.dataset.pmdel;if(!d.dataset.armed){d.dataset.armed="1";d.textContent="確定？";setTimeout(()=>{if(d.isConnected){d.dataset.armed="";d.textContent="×"}},3000);return}
+    delete ACLD[em];renderPerm();toast(`已移除 ${em}，按「儲存權限」生效`);return}
+  if(t.id==="pm-undo"){ACLD=aclFromWs();renderPerm();return}
+  if(t.id==="pm-save"&&ACLD){const acl={};Object.keys(ACLD).forEach(em=>{const a=ACLD[em];acl[em]={name:a.name||"",zk:!!a.zk,zb:!!a.zb,fin:!!a.fin,cashV:!!a.cashV,cashE:!!a.cashE}});
+    t.disabled=true;try{await CLOUD.api.setAcl(Object.keys(acl),acl);CLOUD.ws.members=Object.keys(acl);CLOUD.ws.acl=acl;ACLD=aclFromWs();renderPerm();toast("權限已儲存，對方重新整理後生效")}
+    catch(err){t.disabled=false;toast("儲存失敗："+(err&&err.message||err))}return}
+  const pr=t.closest("[data-pwreset]");if(pr){const em=pr.dataset.pwreset;if(!pr.dataset.armed){pr.dataset.armed="1";pr.textContent="確定重設？";return}
+    try{await CLOUD.api.delPw(em);CLOUD.pwList=CLOUD.pwList.filter(x=>x!==em);renderPerm();toast(`已重設 ${em} 的密碼，對方下次解鎖時重新設定`)}catch(err){toast("重設失敗："+(err&&err.message||err))}return}
 });
-document.addEventListener("submit",async e=>{if(e.target.id!=="cc-add")return;e.preventDefault();
-  const em=$("cc-email").value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast("請輸入正確的 email");return}
-  const list=[...new Set([...(CLOUD.ws.members||[]),em])];
-  try{await CLOUD.api.setMembers(list);CLOUD.ws.members=list;renderCloud();toast(`已加入 ${em}，請對方打開網址並用這個帳號登入`)}catch(err){toast("加入失敗："+(err&&err.message||err))}});
+document.addEventListener("submit",e=>{if(e.target.id!=="cc-add")return;e.preventDefault();
+  const em=$("cc-email").value.trim().toLowerCase(),nm=$("cc-name").value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast("請輸入正確的 email");return}
+  if(CLOUD.ws&&em===CLOUD.ws.owner){toast("這是管理者帳號，已有全部權限");return}
+  if(!ACLD)ACLD=aclFromWs();if(ACLD[em]){toast("這個帳號已在名單中");return}
+  ACLD[em]={name:nm,zk:VENUE==="zk",zb:VENUE==="zb",fin:false,cashV:false,cashE:false};renderPerm();toast(`已加入 ${em}，勾好權限後按「儲存權限」`)});
 
 /* ================= 試算表備份（Google Apps Script 網頁應用程式） =================
    每次存檔後，把變動的資料送到 Google 試算表：
    ・原始資料：每個資料鍵一列（完整 JSON，可用來還原）
    ・日報、場次、零用金庫、掛帳、手動交易：整理成表格，方便直接查看與追蹤 */
-const SHK={pend:"ctp-hs~shpend",last:"ctp-hs~shlast",err:"ctp-hs~sherr"};
+const SHK={pend:"ctp-hs~shpend"+(VP?"~zb":""),last:"ctp-hs~shlast"+(VP?"~zb":""),err:"ctp-hs~sherr"+(VP?"~zb":"")};   // 2026-12-08 竹北的試算表備份另外計算（竹北用自己的試算表，設定存在 vcfg）
 const SHEET={pend:new Set(),touched:{},timer:null,busy:false};
 try{SHEET.pend=new Set(JSON.parse(lsGet(SHK.pend)||"[]"))}catch(e){}
 const shSave=()=>lsSet(SHK.pend,JSON.stringify([...SHEET.pend]));
