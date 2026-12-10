@@ -3606,29 +3606,185 @@ function renderProj(){
   document.querySelectorAll("#pj-st button").forEach(b=>b.className=b.dataset.v===pjSt?"on o":"");
   const vf=$("pj-venue").value;$("pj-venue").innerHTML=`<option value="">全部場館</option>`+[...pjBr(),"共同"].map(v=>`<option${v===vf?" selected":""}>${esc(v)}</option>`).join("");
   const q=($("pj-q").value||"").trim().toLowerCase(),yr=todayISO().slice(0,4);
+  PJ.forEach(ppSync);
+  const ppL=PJ.filter(p=>p.pool&&p.pool.on),ppBal=ppL.reduce((a,p)=>a+ppSum(p).bal,0);
   // KPI：今年開始的活動
   const yl=PJ.filter(p=>(p.start||"").startsWith(yr)),yb={};pjBr().forEach(b=>yb[b]=0);let yt=0,ybud=0,yact=0;
   yl.forEach(p=>{const Z=pjSum(p);Z.brs.forEach(b=>{yb[b]=(yb[b]||0)+Z.br(b)});yt+=Z.total;ybud+=Z.budT;yact+=Z.actT});
   $("pj-kpis").innerHTML=`<div class="kpi hl"><div class="k">進行中活動</div><div class="v">${PJ.filter(p=>pjStatus(p)==="now").length}</div></div>
     <div class="kpi"><div class="k">即將開始</div><div class="v">${PJ.filter(p=>pjStatus(p)==="soon").length}</div></div>
     ${Object.entries(yb).map(([b,v])=>`<div class="kpi"><div class="k">${yr} 年${esc(b)}支出</div><div class="v">${fmt(v)}</div></div>`).join("")}
-    <div class="kpi"><div class="k">${yr} 年合計</div><div class="v">${fmt(yt)}</div><div class="ks">${ybud?`預算 ${fmt(ybud)}・使用 ${pjPct(yact,ybud)}`:""}</div></div>`;
+    <div class="kpi"><div class="k">${yr} 年合計</div><div class="v">${fmt(yt)}</div><div class="ks">${ybud?`預算 ${fmt(ybud)}・使用 ${pjPct(yact,ybud)}`:""}</div></div>
+    ${ppL.length?`<div class="kpi"><div class="k">應保管獎池</div><div class="v${ppBal<0?" bad":""}">${fmt(ppBal)}</div><div class="ks">${ppL.length} 個賽事追蹤中</div></div>`:""}`;
   const L=PJ.filter(p=>(pjSt==="all"||pjStatus(p)===pjSt)&&(!vf||p.venue===vf)&&(!q||(p.name||"").toLowerCase().includes(q)));
   const ord={now:0,soon:1,done:2};L.sort((a,b)=>ord[pjStatus(a)]-ord[pjStatus(b)]||(pjStatus(a)==="done"?(b.end||"").localeCompare(a.end||""):(a.start||"").localeCompare(b.start||"")));
-  const hasO=L.some(p=>pjSum(p).cat("其他"));
-  $("pj-table").innerHTML=`<thead><tr><th style="text-align:left">活動名稱</th><th>場館</th><th>期間</th><th>天數</th><th>狀態</th><th>活動票券</th><th>公關支出</th><th>獎品</th>${hasO?"<th>其他</th>":""}<th>合計</th><th>預算</th><th>使用率</th><th></th></tr></thead><tbody>`+
+  const hasO=L.some(p=>pjSum(p).cat("其他")),hasP=L.some(p=>p.pool&&p.pool.on);
+  $("pj-table").innerHTML=`<thead><tr><th style="text-align:left">活動名稱</th><th>場館</th><th>期間</th><th>天數</th><th>狀態</th><th>活動票券</th><th>公關支出</th><th>獎品</th>${hasO?"<th>其他</th>":""}<th>合計</th><th>預算</th><th>使用率</th>${hasP?"<th>應保管獎池</th>":""}<th></th></tr></thead><tbody>`+
     (L.map(p=>{const Z=pjSum(p),st=PJ_ST[pjStatus(p)];return `<tr class="${p.id===pjSel?"cur":""}"><td style="text-align:left;font-family:var(--f-body)"><a href="#" data-pjopen="${p.id}"><b>${esc(p.name||"（未命名）")}</b></a>${p.owner?`<div style="font-size:11px;color:var(--muted)">負責人 ${esc(p.owner)}</div>`:""}</td>
       <td style="font-family:var(--f-body)">${esc(p.venue)}</td><td>${pjRange(p)}</td><td>${pjDays(p)??"—"}</td><td><span class="tag ${st[1]}">${st[0]}</span></td>
       <td>${Z.cat("活動票券")?fmt(Z.cat("活動票券")):""}</td><td>${Z.cat("公關支出")?fmt(Z.cat("公關支出")):""}</td><td>${Z.cat("獎品")?fmt(Z.cat("獎品")):""}</td>${hasO?`<td>${Z.cat("其他")?fmt(Z.cat("其他")):""}</td>`:""}
-      <td><b>${fmt(Z.total)}</b></td><td>${Z.budT?fmt(Z.budT):""}</td><td class="${Z.budT&&Z.actT>Z.budT?"bad":""}">${Z.budT?pjPct(Z.actT,Z.budT):""}</td>
+      <td><b>${fmt(Z.total)}</b></td><td>${Z.budT?fmt(Z.budT):""}</td><td class="${Z.budT&&Z.actT>Z.budT?"bad":""}">${Z.budT?pjPct(Z.actT,Z.budT):""}</td>${hasP?`<td>${p.pool&&p.pool.on?`<b>${fmt(ppSum(p).bal)}</b>`:""}</td>`:""}
       <td class="act"><button class="btn sm" type="button" data-pjopen="${p.id}">查看</button></td></tr>`}).join("")
-     ||`<tr><td colspan="13" style="text-align:center;color:var(--muted);padding:24px;font-family:var(--f-body)">${PJ.length?"沒有符合條件的活動":"還沒有活動，按右上「＋ 新增活動」開始"}</td></tr>`)+`</tbody>`;
+     ||`<tr><td colspan="14" style="text-align:center;color:var(--muted);padding:24px;font-family:var(--f-body)">${PJ.length?"沒有符合條件的活動":"還沒有活動，按右上「＋ 新增活動」開始"}</td></tr>`)+`</tbody>`;
   renderPjDetail();
 }
 function pjDailyRef(p){   // 活動期間竹科日報的票券登記（參考用：日報屬於「日報所屬館別」）
   if(!p.start||!p.end||daysBetween(p.start,p.end)>400)return null;const r={act:0,pr:0,jp:0,days:0};
   store.days().forEach(x=>{if(x<p.start||x>p.end)return;const d=store.get("day:"+x);if(!d||!Array.isArray(d.sessions))return;let any=false;
     d.sessions.forEach(s=>{if(num(s.n)<=0)return;r.act+=num(s.act);r.pr+=num(s.pr);r.jp+=num(s.jp);any=true});if(any)r.days++});return r}
+/* ---- 獎池追蹤（Day1 收獎池、Day2／Day3 才發獎金的賽事） ----
+   p.pool＝{on,kw,buy,allN,allPool,allPaid,auto:{館:{at,rows:[{d,no,sh,n,ne,buy,pool,act}]}},log:[{id,date,branch,type,desc,amt,note,by,at}]}
+   auto＝各館日報中「賽事名稱」包含關鍵字的 MTT 場次（每館在自己的模式下掃描日報後存入，另一館看到的是最後一次同步的結果）
+   應保管＝日報入池 ＋ 撥入／其他入池 − 發放獎金 − 提撥／扣除 − 移交／撥出 */
+const ppBy=()=>{try{return CLOUD.user?cfName():""}catch(e){return ""}};
+const PP_T={pay:["發放獎金",-1],fee:["提撥／扣除",-1],out:["移交／撥出",-1],in:["撥入",1],add:["其他入池",1]};
+const PP_DESC=["Day1 ITM","重複晉級獎金","Mini Cash","Day2 獎金","Day3 獎金","冠軍獎盃","行政人事費用 3%","移交總會","總會撥入 Day2 獎金"];
+const ppKw=p=>String(p.pool&&p.pool.kw!=null?p.pool.kw:(p.name||"")).split(/[,，、]/).map(x=>x.trim()).filter(Boolean);
+function ppScan(p){const K=ppKw(p);if(!K.length||!p.start||!p.end)return [];const out=[];
+  store.days().forEach(x=>{if(x<p.start||x>p.end)return;const d=store.get("day:"+x);if(!d||!Array.isArray(d.sessions))return;
+    d.sessions.forEach(s=>{const nm=String(s.name||"");if(!isMTT(s.type)||num(s.n)<=0||!K.some(k=>nm.includes(k)))return;const c=calcSession(s);
+      out.push({d:x,no:String(s.no||""),sh:s.shift||"",n:num(s.n),ne:c.ne,buy:num(s.buy),pool:c.prize,act:num(s.act)+num(s.pr)})})});
+  return out.sort((a,b)=>a.d.localeCompare(b.d)||a.no.localeCompare(b.no))}
+function ppSync(p){   // 目前這一館：日報有變動才更新存檔（避免每次畫面重畫都寫入）
+  if(!p.pool||!p.pool.on)return;const h=shortBr(cfg.homeBranch);if(!pjBrs(p).includes(h))return;
+  const rows=ppScan(p),A=p.pool.auto=p.pool.auto||{},cur=A[h];
+  if(!cur||JSON.stringify(cur.rows||[])!==JSON.stringify(rows)){A[h]={at:Date.now(),rows};if(!p.pool.buy&&rows.length)p.pool.buy=rows[0].buy;pjTouch(p)}}
+function ppSum(p){const P=p.pool||{},brs=pjBrs(p),A=P.auto||{},Z={};
+  brs.forEach(b=>{const rows=(A[b]||{}).rows||[];Z[b]={rows,at:(A[b]||{}).at||0,has:!!A[b],ne:rows.reduce((a,r)=>a+r.ne,0),inP:rows.reduce((a,r)=>a+r.pool,0),act:rows.reduce((a,r)=>a+num(r.act),0)};Object.keys(PP_T).forEach(k=>Z[b][k]=0)});
+  (P.log||[]).forEach(l=>{const b=Z[l.branch]?l.branch:brs[0];if(Z[b]&&PP_T[l.type])Z[b][l.type]+=num(l.amt)});
+  brs.forEach(b=>{const z=Z[b];z.minus=z.pay+z.fee+z.out;z.plus=z.in+z.add;z.bal=z.inP+z.plus-z.minus});
+  const T=k=>brs.reduce((a,b)=>a+Z[b][k],0),per=lookup(cfg.mttList,P.buy).pool;
+  const X=ppSt(p);
+  if(X)return {brs,Z,T,per,X,allN:X.N,allPool:X.pool,allAuto:true,allPaid:X.d1+X.rep,bal:T("bal")};
+  const allPool=String(P.allPool??"").trim()!==""?num(P.allPool):num(P.allN)*per;
+  return {brs,Z,T,per,X:null,allN:num(P.allN),allPool,allAuto:String(P.allPool??"").trim()==="",allPaid:num(P.allPaid),bal:T("bal")}}
+/* ---- 站別試算（各站 × Day1 場次的參賽組數 → 獎池、Day2 晉級、ITM） ----
+   p.pool.st＝{names:[站別],fl:場次數,n:{站:{A:組數}},adv:{站:{A:人數}},itm:{站:{A:人數}},rule:{itm,adv,d3,cash,rep,adm},repN,trophy,admOn:{站:true}}
+   站別名稱＝館別（竹科／竹北）時，參賽組數從該館日報自動帶入（依場次代號最後一個英文字母對應 A、B…），手動輸入會覆蓋
+   晉級＝組數 × 晉級% 無條件進位；ITM 人數＝組數 × ITM% 四捨五入 − 晉級（公式值）；ITM 獎金＝ITM 人數 × Mini Cash
+   行政人事費用＝獎池 × 行政費% 無條件捨去到百位；Day2 獎池＝總獎池 − Day1 已發放 − 重複晉級獎金 − 行政人事費用 − 冠軍獎盃 */
+const PPST_DEF=["竹科","新豐","基隆","林口","桃園","台中","台南"];
+const PPR_DEF={itm:12.5,adv:7,d3:10,cash:7000,rep:20000,adm:3};
+const PPR_L=[["itm","Day1 ITM %"],["adv","晉級 Day2 %"],["d3","Day2 晉級 Day3 %"],["cash","Mini Cash／人"],["rep","重複晉級獎勵"],["adm","行政人事費 %"]];
+const ppFL=k=>Array.from({length:Math.max(1,Math.min(26,k||12))},(_,i)=>String.fromCharCode(65+i));
+const ppFl=no=>{const m=String(no||"").toUpperCase().match(/[A-Z]/g);return m?m[m.length-1]:""};
+const ppAdmAmt=(pool,R)=>Math.floor(pool*R.adm/100/100)*100;
+function ppSt(p){const P=p.pool||{},T=P.st;if(!T||!(T.names||[]).length)return null;
+  const R=Object.assign({},PPR_DEF,T.rule||{}),FL=ppFL(T.fl),per=lookup(cfg.mttList,P.buy).pool,A=P.auto||{},B=pjBr();
+  const g=(o,st,f)=>{const v=((T[o]||{})[st]||{})[f];return v===undefined||v===""||v===null?null:num(v)};
+  const rows=T.names.map(st=>{const auto={},bad=[],isB=B.includes(st);
+    if(isB&&A[st])(A[st].rows||[]).forEach(r=>{const f=ppFl(r.no);if(FL.includes(f))auto[f]=(auto[f]||0)+r.ne;else bad.push(r)});
+    const c={};FL.forEach(f=>{const nm=g("n",st,f),n=nm!=null?nm:(auto[f]!=null?auto[f]:null);
+      if(n==null||n<=0){c[f]=null;return}
+      const advC=Math.ceil(n*R.adv/100-1e-9),am=g("adv",st,f),itmC=Math.max(0,Math.round(n*R.itm/100+1e-9)-advC),im=g("itm",st,f);
+      c[f]={n,auto:auto[f]!=null?auto[f]:null,nm:nm!=null,adv:am!=null?am:advC,advC,am:am!=null,itm:im!=null?im:itmC,itmC,im:im!=null}});
+    const sum=k=>FL.reduce((a,f)=>a+(c[f]?c[f][k]:0),0),n=sum("n"),itm=sum("itm");
+    return {st,isB,c,bad,auto,n,pool:n*per,adv:sum("adv"),itm,cash:itm*R.cash}});
+  const t=k=>rows.reduce((a,r)=>a+r[k],0),N=t("n"),pool=t("pool"),adv=t("adv"),itm=t("itm"),d1=t("cash"),repN=num(T.repN),rep=repN*R.rep,adm=ppAdmAmt(pool,R),tro=num(T.trophy);
+  return {T,R,FL,per,rows,N,pool,adv,itm,d1,repN,rep,adm,tro,d2:pool-d1-rep-adm-tro,d3:Math.ceil(adv*R.d3/100-1e-9)}}
+function ppUpsert(p,key,branch,type,desc,amt){const L=p.pool.log=p.pool.log||[],l=L.find(x=>x.key===key);
+  if(l){l.amt=amt;l.desc=desc;l.branch=branch;l.type=type}else L.push({id:uid(),key,date:todayISO(),branch,type,desc,amt,note:"由站別試算記入",by:ppBy(),at:Date.now()})}
+function ppStHtml(p){const X=ppSt(p);
+  if(!X)return `<div style="margin:14px 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>站別試算</b><span class="mut" style="font-size:12px;color:var(--muted)">多站聯合賽事：填各站 Day1 每場組數，自動算獎池、Day2 晉級與 ITM（竹科從日報帶入）</span><button class="btn sm" type="button" id="pp-st-new">建立站別表</button></div>`;
+  const {T,R,FL,rows}=X,inS=(attr,v,cls,ttl,w)=>`<input class="in n ${cls||""}" ${attr} value="${v==null?"":esc(String(v))}" ${ttl?`title="${esc(ttl)}"`:""} style="width:${w||52}px;padding:4px 6px;text-align:center${cls==="pp-a"?";color:#1565c0":cls==="pp-c"?";color:var(--muted)":""}">`;
+  const pct=(a,b)=>b?(a/b*100).toFixed(1)+"%":"";
+  const head=(t,extra)=>`<thead><tr><th style="text-align:left;min-width:110px">${t}</th>${FL.map(f=>`<th style="text-align:center">Day1 ${f}</th>`).join("")}${extra}</tr></thead>`;
+  const foot=(k,extra)=>`<tfoot><tr><td style="text-align:left"><b>合計</b></td>${FL.map(f=>{const v=rows.reduce((a,r)=>a+(r.c[f]?r.c[f][k]:0),0);return `<td style="text-align:center">${v?fmt(v):""}</td>`}).join("")}${extra}</tr></tfoot>`;
+  const gN=`<table class="hist" style="min-width:${300+FL.length*62}px">${head("站別",`<th>總組數</th><th>獎池</th><th>占比</th><th></th>`)}<tbody>${rows.map((r,i)=>`<tr><td style="text-align:left"><input class="in" data-ppsn="${i}" value="${esc(r.st)}" style="width:96px;padding:4px 6px">${r.isB?`<div style="font-size:11px;color:#1565c0">日報自動帶入</div>`:""}</td>
+      ${FL.map(f=>{const c=r.c[f];return `<td style="text-align:center">${inS(`data-ppsc="n|${i}|${f}"`,c?c.n:"",c&&!c.nm&&c.auto!=null?"pp-a":"",c&&!c.nm&&c.auto!=null?"日報自動帶入；輸入數字可覆蓋，清空恢復日報":"")}</td>`}).join("")}
+      <td><b>${fmt(r.n)}</b></td><td><b>${fmt(r.pool)}</b></td><td>${pct(r.pool,X.pool)}</td><td><button type="button" class="icon-x" data-ppsdel="${i}" aria-label="刪除站別">×</button></td></tr>`).join("")}</tbody>${foot("n",`<td><b>${fmt(X.N)}</b></td><td><b>${fmt(X.pool)}</b></td><td></td><td></td>`)}</table>`;
+  const gA=(k,t,extra,ex2)=>`<table class="hist" style="min-width:${300+FL.length*62}px">${head(t,extra)}<tbody>${rows.map((r,i)=>`<tr><td style="text-align:left;font-family:var(--f-body)">${esc(r.st)}</td>
+      ${FL.map(f=>{const c=r.c[f];if(!c)return `<td style="background:var(--line,#eee)"></td>`;const ov=k==="adv"?c.am:c.im,cv=k==="adv"?c.advC:c.itmC;return `<td style="text-align:center">${inS(`data-ppsc="${k}|${i}|${f}"`,c[k],ov?"":"pp-c",ov?`公式值 ${cv}，清空恢復公式`:"公式自動計算；輸入數字可覆蓋")}</td>`}).join("")}
+      ${ex2(r)}</tr>`).join("")}</tbody>${foot(k,k==="adv"?`<td><b>${fmt(X.adv)}</b></td>`:`<td><b>${fmt(X.itm)}</b></td><td><b>${fmt(X.d1)}</b></td>`)}</table>`;
+  const bad=rows.filter(r=>r.bad.length).map(r=>`${esc(r.st)}日報有 ${r.bad.length} 場的場次代號（${r.bad.map(b=>esc(b.no||"空白")).join("、")}）對不到 Day1 A～${FL[FL.length-1]}，沒有計入，請在場次欄填英文字母或手動輸入`).join("；");
+  const sumBox=`<table class="hist" style="min-width:560px;max-width:760px"><tbody>
+    <tr><td style="text-align:left">總組數</td><td><b>${fmt(X.N)}</b></td><td style="text-align:left">總獎池 <span style="font-size:11px;color:var(--muted)">（每組入池 ${fmt(X.per)}）</span></td><td><b>${fmt(X.pool)}</b></td></tr>
+    <tr><td style="text-align:left">Day2 晉級人數</td><td><b>${fmt(X.adv)}</b></td><td style="text-align:left">Day1 已發放獎金（ITM ${fmt(X.itm)} 人）</td><td>−${fmt(X.d1)}</td></tr>
+    <tr><td style="text-align:left">重複晉級人數</td><td>${inS('data-ppsx="repN"',T.repN??"","","",70)}</td><td style="text-align:left">重複晉級獎金（× ${fmt(R.rep)}）</td><td>${X.rep?"−"+fmt(X.rep):"0"}</td></tr>
+    <tr><td style="text-align:left">Day3 晉級（預估）</td><td>${fmt(X.d3)}</td><td style="text-align:left">行政人事費用（${R.adm}%，捨去到百位）</td><td>−${fmt(X.adm)}</td></tr>
+    <tr><td style="text-align:left">Day1 場次數</td><td><select class="in" data-ppsx="fl" style="width:70px;padding:4px">${Array.from({length:26},(_,i)=>i+1).map(k=>`<option${k===FL.length?" selected":""}>${k}</option>`).join("")}</select></td><td style="text-align:left">冠軍獎盃</td><td>${inS('data-ppsx="trophy"',T.trophy===""||T.trophy==null?"":fmt(num(T.trophy)),"","",90)}</td></tr></tbody>
+    <tfoot><tr><td colspan="3" style="text-align:left"><b>Day2 獎池（試算）</b></td><td class="${X.d2<0?"bad":""}"><b style="font-size:16px">${fmt(X.d2)}</b></td></tr></tfoot></table>`;
+  const L=p.pool.log||[],ad=T.admOn||{};
+  const acts=rows.filter(r=>r.isB&&pjBrs(p).includes(r.st)).map(r=>{const li=L.find(x=>x.key==="itm:"+r.st),la=L.find(x=>x.key==="adm:"+r.st),amt=ppAdmAmt(r.pool,R);
+    const st=(l,v)=>l?(num(l.amt)===v?`<span class="ok" style="color:var(--good)">✓ 已記入 ${fmt(num(l.amt))}</span>`:`<span style="color:var(--bad)">已記入 ${fmt(num(l.amt))}，和試算不同</span>`):"";
+    return `<div style="border:1px solid var(--line,#e5e5e5);border-radius:10px;padding:10px 12px;margin-top:8px">
+      <div style="font-weight:700;margin-bottom:6px">${esc(r.st)}館</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">Day1 ITM ${fmt(r.itm)} 人 × ${fmt(R.cash)} ＝ <b>${fmt(r.cash)}</b> ${st(li,r.cash)}
+        ${(!li||num(li.amt)!==r.cash)&&r.cash?`<button class="btn sm" type="button" data-ppup="itm|${esc(r.st)}">${li?"更新為 "+fmt(r.cash):"記入發放獎金"}</button>`:""}</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer"><input type="checkbox" data-ppadm="${esc(r.st)}"${ad[r.st]||la?" checked":""}> ${esc(r.st)}從獎池提撥 Day2 ${R.adm}% 行政人事費用</label>
+      ${ad[r.st]||la?`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 0 24px;font-size:13px">試算：${esc(r.st)}獎池 ${fmt(r.pool)} × ${R.adm}% ＝ ${fmt(Math.round(r.pool*R.adm/100))} → 捨去到百位 <b>${fmt(amt)}</b>
+        <span style="color:var(--muted)">（全賽事 ${fmt(X.pool)} × ${R.adm}% ＝ ${fmt(X.adm)}）</span> ${st(la,amt)}
+        ${!la||num(la.amt)!==amt?`<button class="btn sm primary" type="button" data-ppup="adm|${esc(r.st)}">${la?"更新為 "+fmt(amt):"確認扣除 "+fmt(amt)}</button>`:""}${la?`<button class="btn sm" type="button" data-ppun="adm|${esc(r.st)}">取消扣除</button>`:""}</div>`:""}
+    </div>`}).join("");
+  return `<div style="margin:16px 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0;font-size:14px">站別試算</h3><span style="font-size:12px;color:var(--muted)">藍字＝日報自動帶入；灰字＝公式計算；直接輸入可覆蓋，清空恢復</span><span class="spacer"></span><button class="btn sm" type="button" id="pp-st-add">＋ 新增站別</button><button class="btn sm" type="button" id="pp-st-rm">移除站別表</button></div>
+    <div class="v-form" style="margin-bottom:8px">${PPR_L.map(([k,l])=>`<label class="f" style="width:118px"><span>${l}</span><input class="in" data-ppr="${k}" value="${esc(String(R[k]))}" inputmode="decimal" style="text-align:right"></label>`).join("")}</div>
+    <div style="font-weight:700;margin:8px 0 4px">參賽組數</div><div class="tbl-wrap">${gN}</div>${bad?`<p class="note" style="color:var(--bad)">${bad}</p>`:""}
+    <div style="font-weight:700;margin:12px 0 4px">Day2 晉級人數 <span style="font-weight:400;font-size:12px;color:var(--muted)">組數 × ${R.adv}% 無條件進位</span></div><div class="tbl-wrap">${gA("adv","站別",`<th>總晉級</th>`,r=>`<td><b>${fmt(r.adv)}</b></td>`)}</div>
+    <div style="font-weight:700;margin:12px 0 4px">Day1 ITM 獎金發放 <span style="font-weight:400;font-size:12px;color:var(--muted)">組數 × ${R.itm}% 四捨五入 − 晉級人數（公式值），每人 ${fmt(R.cash)}</span></div><div class="tbl-wrap">${gA("itm","站別",`<th>ITM 人數</th><th>發放獎金</th>`,r=>`<td><b>${fmt(r.itm)}</b></td><td><b>${fmt(r.cash)}</b></td>`)}</div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:12px"><div class="tbl-wrap" style="flex:1 1 520px">${sumBox}</div><div style="flex:1 1 360px">${acts||`<p class="note">站別名稱和館別相同（例如「竹科」）時，這裡可以把該館的 Day1 ITM 與行政費提撥記入下方紀錄。</p>`}</div></div>`}
+
+function ppCard(p){
+  const P=p.pool;
+  if(!P||!P.on)return `<div class="card"><div class="card-h"><h2>獎池追蹤 <span class="sub">適用 Day1 先收獎池、Day2／Day3 才發獎金的賽事（例如千萬賽）：自動帶入日報場次，扣掉已發放，算出現在應保管多少獎池</span></h2><span class="spacer"></span><button class="btn sm primary" type="button" id="pp-on">啟用獎池追蹤</button></div></div>`;
+  const S=ppSum(p),B=S.brs,multi=B.length>1,h=shortBr(cfg.homeBranch),pct=(a,b)=>b?(a/b*100).toFixed(1)+"%":"—";
+  const bOpts=buys(cfg.mttList),bv=num(P.buy);if(bv&&!bOpts.includes(bv))bOpts.push(bv);
+  const cell=(k,sign)=>B.map(b=>{const v=S.Z[b][k];return `<td>${v?(sign||"")+fmt(v):""}</td>`}).join("")+(multi?`<td>${S.T(k)?(sign||"")+fmt(S.T(k)):""}</td>`:"");
+  const sumT=`<table class="hist" style="min-width:${260+B.length*150}px"><thead><tr><th style="text-align:left">項目</th>${B.map(b=>`<th>${esc(b)}</th>`).join("")}${multi?"<th>合計</th>":""}</tr></thead><tbody>
+    <tr><td style="text-align:left;font-family:var(--f-body)">日報入池 <span style="font-size:11px;color:var(--muted)">（計入獎池組數）</span></td>${B.map(b=>`<td><b>${fmt(S.Z[b].inP)}</b><div style="font-size:11px;color:var(--muted)">${fmt(S.Z[b].ne)} 組${S.allPool?"・占全賽事 "+pct(S.Z[b].inP,S.allPool):""}</div></td>`).join("")}${multi?`<td><b>${fmt(S.T("inP"))}</b><div style="font-size:11px;color:var(--muted)">${fmt(S.T("ne"))} 組</div></td>`:""}</tr>
+    <tr><td style="text-align:left;font-family:var(--f-body)">＋ 撥入／其他入池</td>${cell("plus","+")}</tr>
+    <tr><td style="text-align:left;font-family:var(--f-body)">− 發放獎金</td>${cell("pay","−")}</tr>
+    <tr><td style="text-align:left;font-family:var(--f-body)">− 提撥／扣除</td>${cell("fee","−")}</tr>
+    <tr><td style="text-align:left;font-family:var(--f-body)">− 移交／撥出</td>${cell("out","−")}</tr></tbody>
+    <tfoot><tr><td style="text-align:left"><b>目前應保管獎池</b></td>${B.map(b=>`<td class="${S.Z[b].bal<0?"bad":""}"><b style="font-size:16px">${fmt(S.Z[b].bal)}</b></td>`).join("")}${multi?`<td class="${S.bal<0?"bad":""}"><b style="font-size:16px">${fmt(S.bal)}</b></td>`:""}</tr></tfoot></table>`;
+  const sess=B.map(b=>{const z=S.Z[b];const head=multi||b!==h?`<div style="margin:12px 0 4px;font-weight:700">${esc(b)} 日報場次</div>`:"";
+    const info=b===h?"":(z.has?`<p class="note" style="margin:0 0 6px">${esc(b)}的場次是${esc(b)}日報最後一次同步的結果（${new Date(z.at).toLocaleString("zh-TW",{hour12:false})}）；切換到${esc(b)}開啟這頁就會更新。</p>`:`<p class="note" style="margin:0 0 6px">還沒有${esc(b)}的資料：請有${esc(b)}權限的人切換到${esc(b)}開啟這個活動，就會自動帶入。</p>`);
+    if(!z.rows.length)return head+info+(b===h?`<p class="note" style="margin:0">活動期間 ${esc(b)} 日報沒有賽事名稱包含「${esc(ppKw(p).join("、")||"（未設定）")}」的 MTT 場次。</p>`:"");
+    return head+info+`<div class="tbl-wrap"><table class="hist" style="min-width:640px"><thead><tr><th>日期</th><th>場次</th><th>班別</th><th>總人次</th><th>計入獎池</th><th>入獎池</th><th>活動／公關票券</th></tr></thead><tbody>${z.rows.map(r=>`<tr><td>${r.d.slice(5).replace("-","/")}（${wdOf(r.d)}）</td><td style="font-family:var(--f-body)">${esc(r.no)}</td><td style="font-family:var(--f-body)">${esc(r.sh)}</td><td>${fmt(r.n)}</td><td>${fmt(r.ne)}</td><td><b>${fmt(r.pool)}</b></td><td>${r.act?fmt(r.act):""}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td><b>${z.rows.length} 場</b></td><td></td><td></td><td>${fmt(z.rows.reduce((a,r)=>a+r.n,0))}</td><td>${fmt(z.ne)}</td><td><b>${fmt(z.inP)}</b></td><td>${z.act?fmt(z.act):""}</td></tr></tfoot></table></div>`}).join("");
+  const log=(P.log||[]).slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.at||0)-(b.at||0));
+  const brSel=(v,attr)=>multi?`<select class="in" ${attr} style="width:auto">${B.map(b=>`<option${b===v?" selected":""}>${esc(b)}</option>`).join("")}</select>`:`<span class="tag t-count">${esc(B[0])}</span>`;
+  const tSel=(v,attr)=>`<select class="in" ${attr} style="width:auto">${Object.entries(PP_T).map(([k,[n,sg]])=>`<option value="${k}"${k===v?" selected":""}>${n}（${sg>0?"＋":"−"}）</option>`).join("")}</select>`;
+  const allLeft=S.allPool?S.allPool-S.allPaid:0;
+  return `<div class="card">
+    <div class="card-h"><h2>獎池追蹤 <span class="sub">日報裡賽事名稱包含關鍵字的 MTT 場次自動計入；記下已發放與撥出，就知道現在應該保管多少獎池</span></h2><span class="spacer"></span><button class="btn sm" type="button" id="pp-off">停用</button></div>
+    <div class="kpis" style="margin:0 0 12px">
+      <div class="kpi hl"><div class="k">目前應保管獎池${multi?"（兩館）":"（"+esc(B[0])+"）"}</div><div class="v${S.bal<0?" bad":""}">${fmt(S.bal)}</div><div class="ks">已發放／扣除 ${fmt(S.T("minus"))}${S.T("plus")?"・撥入 "+fmt(S.T("plus")):""}</div></div>
+      <div class="kpi"><div class="k">${multi?"兩館":esc(B[0])}收入獎池</div><div class="v">${fmt(S.T("inP"))}</div><div class="ks">${fmt(S.T("ne"))} 組${S.allPool?"・占全賽事 "+pct(S.T("inP"),S.allPool):""}</div></div>
+      <div class="kpi"><div class="k">全賽事總獎池</div><div class="v">${S.allPool?fmt(S.allPool):"—"}</div><div class="ks">${S.allPool?(S.allAuto?`${fmt(S.allN)} 組 × ${fmt(S.per)}`:"手動輸入"):"下方輸入全賽事組數或建立站別表"}</div></div>
+      ${S.X?`<div class="kpi"><div class="k">Day2 獎池（試算）</div><div class="v${S.X.d2<0?" bad":""}">${fmt(S.X.d2)}</div><div class="ks">總獎池已扣 ${fmt(S.X.d1+S.X.rep+S.X.adm+S.X.tro)}</div></div>`:`<div class="kpi"><div class="k">全賽事剩餘獎池</div><div class="v">${S.allPool?fmt(allLeft):"—"}</div><div class="ks">${S.allPaid?"已發放 "+fmt(S.allPaid):"全賽事已發放未填"}</div></div>`}
+    </div>
+    <div class="v-form">
+      <label class="f grow"><span>日報賽事名稱關鍵字 <small style="color:var(--muted)">多個用逗號分隔</small></span><input class="in" data-ppf="kw" value="${esc(P.kw!=null?P.kw:(p.name||""))}" placeholder="例如：千萬賽"></label>
+      <label class="f" style="width:150px"><span>買入</span><select class="in" data-ppf="buy"><option value="">選擇…</option>${bOpts.sort((a,b)=>a-b).map(v=>`<option value="${v}"${v===bv?" selected":""}>${fmt(v)}（入池 ${fmt(lookup(cfg.mttList,v).pool)}）</option>`).join("")}</select></label>
+      ${S.X?"":`<label class="f" style="width:130px"><span>全賽事總組數</span><input class="in n" data-ppf="allN" value="${esc(show(P.allN))}" placeholder="各站合計"></label>
+      <label class="f" style="width:140px"><span>全賽事總獎池</span><input class="in n" data-ppf="allPool" value="${esc(show(P.allPool))}" placeholder="${S.allAuto&&S.allPool?fmt(S.allPool)+"（自動）":"留白＝組數×入池"}"></label>
+      <label class="f" style="width:140px"><span>全賽事已發放</span><input class="in n" data-ppf="allPaid" value="${esc(show(P.allPaid))}" placeholder="各站合計"></label>`}
+    </div>
+    ${ppStHtml(p)}
+    <h3 style="margin:16px 0 6px;font-size:14px">本館獎池收支</h3>
+    <div class="tbl-wrap" style="margin-top:12px">${sumT}</div>
+    ${sess}
+    <h3 style="margin:16px 0 6px;font-size:14px">發放與異動紀錄</h3>
+    <form class="v-form" id="pp-add" autocomplete="off">
+      <label class="f" style="width:140px"><span>日期</span><input class="in" type="date" id="ppa-date" value="${todayISO()}"></label>
+      ${multi?`<div class="f" style="width:auto"><span>場館</span>${brSel(B.includes(h)?h:B[0],'id="ppa-br"')}</div>`:""}
+      <div class="f" style="width:auto"><span>類型</span>${tSel("pay",'id="ppa-type"')}</div>
+      <label class="f grow"><span>內容</span><input class="in" id="ppa-desc" list="pp-dl" placeholder="例如：Day1 A ITM 10 人、重複晉級獎金、行政人事費用 3%"></label>
+      <label class="f" style="width:130px"><span>金額</span><input class="in n" id="ppa-amt" inputmode="numeric"></label>
+      <label class="f" style="width:150px"><span>備註</span><input class="in" id="ppa-note"></label>
+      <button class="btn primary" type="submit">新增一筆</button>
+    </form>
+    <datalist id="pp-dl">${PP_DESC.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
+    <div class="tbl-wrap" style="margin-top:12px"><table class="hist p-table" style="min-width:900px"><thead><tr><th>日期</th>${multi?"<th>場館</th>":""}<th>類型</th><th>內容</th><th>金額</th><th>備註</th><th>登記</th><th></th></tr></thead><tbody>
+      ${log.map(l=>`<tr><td><input class="in" type="date" data-ppl="${l.id}|date" value="${l.date||""}" style="width:140px"></td>${multi?`<td>${brSel(l.branch,`data-ppl="${l.id}|branch"`)}</td>`:""}
+        <td>${tSel(l.type,`data-ppl="${l.id}|type"`)}</td><td><input class="in" data-ppl="${l.id}|desc" value="${esc(l.desc||"")}" list="pp-dl" style="width:240px"></td>
+        <td><input class="in n" data-ppl="${l.id}|amt" value="${esc(show(l.amt))}" style="width:110px;${(PP_T[l.type]||[0,-1])[1]<0?"color:var(--bad)":""}"></td>
+        <td><input class="in" data-ppl="${l.id}|note" value="${esc(l.note||"")}" style="width:150px"></td><td style="font-size:12px;color:var(--muted);font-family:var(--f-body)">${esc(l.by||"")}</td>
+        <td><button type="button" class="icon-x" data-ppdel="${l.id}" aria-label="刪除">×</button></td></tr>`).join("")
+       ||`<tr><td colspan="${multi?8:7}" style="text-align:center;color:var(--muted);padding:20px;font-family:var(--f-body)">還沒有紀錄。Day1 每場 ITM 發放、重複晉級獎金、行政費提撥、移交總會等，都記在這裡</td></tr>`}</tbody></table></div>
+    <p class="note">日報的 MTT 場次把整個獎池記成「發放獎金」，所以日報的剩餘現金本來就不含獎池；還沒發出去的獎池要另外保管，金額以「目前應保管獎池」為準。這裡只做追蹤，不計入損益表。</p>
+  </div>`}
+
 function renderPjDetail(){
   const el=$("pj-detail"),p=PJ.find(x=>x.id===pjSel);if(!p){el.innerHTML="";return}
   const B=pjBr(),Z=pjSum(p),st=PJ_ST[pjStatus(p)],single=p.venue!=="共同",home=shortBr(cfg.homeBranch);
@@ -3650,6 +3806,7 @@ function renderPjDetail(){
     </div>
     <label class="f" style="margin-top:8px"><span>目標／說明</span><textarea class="in" data-pjf="note" rows="2" style="min-height:52px" placeholder="例如：雙 11 活動，目標新增 50 位會員、MTT 人次 +20%">${esc(p.note||"")}</textarea></label>
   </div>
+  ${ppCard(p)}
   <div class="card">
     <div class="card-h"><h2>預算與實際 <span class="sub">預算可留白；差異＝實際 − 預算，超出預算標紅；使用率只計算有填預算的項目</span></h2></div>
     <div class="tbl-wrap"><table class="hist" style="min-width:${300+Z.brs.length*300}px"><thead><tr><th rowspan="2" style="text-align:left">類別</th>${Z.brs.map(b=>`<th colspan="3" style="text-align:center">${esc(b)}</th>`).join("")}${Z.brs.length>1?`<th rowspan="2">合計</th>`:""}</tr><tr>${Z.brs.map(()=>`<th style="text-align:right">預算</th><th style="text-align:right">實際</th><th style="text-align:right">差異</th>`).join("")}</tr></thead><tbody>${sumRows}</tbody><tfoot>${totRow}</tfoot></table></div>
@@ -3692,19 +3849,56 @@ pjD.addEventListener("change",e=>{const p=pjCur();if(!p)return;const t=e.target;
     if(f==="start"||f==="end"){if(!p[f]){toast("日期不能空白");t.value=f==="start"?p.end:p.start;p[f]=t.value}if(p.start&&p.end&&p.start>p.end){const x=p.start;p.start=p.end;p.end=x}}
     pjTouch(p);if(f!=="note")renderProj();return}
   if(t.dataset.pjb){const [b,c]=t.dataset.pjb.split("|");p.budget=p.budget||{};p.budget[b]=p.budget[b]||{};const v=t.value.trim();if(v==="")delete p.budget[b][c];else p.budget[b][c]=num(v);pjTouch(p);renderProj();return}
+  if(t.dataset.ppf){const f=t.dataset.ppf,v=t.value.trim();p.pool=p.pool||{on:true};
+    if(f==="kw")p.pool.kw=v;else if(f==="buy")p.pool.buy=v===""?"":num(v);else p.pool[f]=v===""?"":num(v);
+    if(f==="kw"&&p.pool.auto)delete p.pool.auto[shortBr(cfg.homeBranch)];pjTouch(p);renderProj();return}
+  if(t.dataset.ppsc||t.dataset.ppsn||t.dataset.ppr||t.dataset.ppsx||t.dataset.ppadm){const T=p.pool&&p.pool.st;if(!T)return;const v=t.value.trim();
+    if(t.dataset.ppadm){T.admOn=T.admOn||{};if(t.checked)T.admOn[t.dataset.ppadm]=true;else{delete T.admOn[t.dataset.ppadm];const L=p.pool.log||[],i=L.findIndex(x=>x.key==="adm:"+t.dataset.ppadm);if(i>=0){L.splice(i,1);toast("已取消行政人事費用扣除")}}}
+    else if(t.dataset.ppr){T.rule=T.rule||{};if(v==="")delete T.rule[t.dataset.ppr];else T.rule[t.dataset.ppr]=num(v)}
+    else if(t.dataset.ppsx){const k=t.dataset.ppsx;T[k]=v===""?"":num(v)}
+    else if(t.dataset.ppsn){const i=+t.dataset.ppsn,o=T.names[i];if(!v){toast("站別名稱不能空白");t.value=o;return}if(v!==o&&T.names.includes(v)){toast("站別名稱重複");t.value=o;return}
+      T.names[i]=v;["n","adv","itm","admOn"].forEach(k=>{if(T[k]&&T[k][o]!==undefined){T[k][v]=T[k][o];delete T[k][o]}})}
+    else{const [k,i,f]=t.dataset.ppsc.split("|"),st=T.names[+i],X=ppSt(p),c=X&&X.rows[+i].c[f];T[k]=T[k]||{};T[k][st]=T[k][st]||{};
+      const dflt=k==="n"?(X?X.rows[+i].auto[f]:undefined):c?(k==="adv"?c.advC:c.itmC):undefined;
+      if(v===""||(dflt!=null&&num(v)===dflt))delete T[k][st][f];else T[k][st][f]=num(v)}
+    pjTouch(p);renderProj();return}
+  if(t.dataset.ppl){const [id,f]=t.dataset.ppl.split("|");const l=((p.pool||{}).log||[]).find(x=>x.id===id);if(!l)return;
+    l[f]=f==="amt"?num(t.value):t.value.trim();pjTouch(p);renderProj();return}
   if(t.dataset.pji){const [id,f]=t.dataset.pji.split("|");const it=(p.items||[]).find(x=>x.id===id);if(!it)return;
     if(f==="qty"||f==="unit"){it[f]=t.value.trim()===""?"":num(t.value);it.amt=Math.round(num(it.qty===""?1:it.qty)*num(it.unit))}else it[f]=t.value.trim();
     pjTouch(p);renderProj()}});
 pjD.addEventListener("focusin",e=>{const el=e.target;if(el.classList.contains("n")){el.value=el.value.replace(/,/g,"");el.select&&el.select()}});
-pjD.addEventListener("focusout",e=>{const el=e.target;if(el.classList.contains("n")&&/\d/.test(el.value)&&!el.dataset.pji&&!el.dataset.pjb)el.value=fmt(num(el.value))});
+pjD.addEventListener("focusout",e=>{const el=e.target;if(el.classList.contains("n")&&/\d/.test(el.value)&&!el.dataset.pji&&!el.dataset.pjb&&!Object.keys(el.dataset).some(k=>k.startsWith("pp")))el.value=fmt(num(el.value))});
 pjD.addEventListener("click",e=>{const p=pjCur();if(!p)return;const t=e.target;
   const v=t.closest("[data-pjvenue]");if(v){p.venue=v.dataset.pjvenue;pjTouch(p);renderProj();return}
   if(t.id==="pj-close"){pjSel=null;renderProj();return}
+  if(t.id==="pp-st-new"){p.pool.st={names:PPST_DEF.slice(),fl:12,n:{},adv:{},itm:{},rule:{},repN:"",trophy:"",admOn:{}};const h=shortBr(cfg.homeBranch);if(!p.pool.st.names.includes(h))p.pool.st.names.unshift(h);pjTouch(p);renderProj();return}
+  if(t.id==="pp-st-add"){const T=p.pool.st;let k=1,nm="新站別";while(T.names.includes(nm))nm="新站別"+(++k);T.names.push(nm);pjTouch(p);renderProj();const el=document.querySelector(`[data-ppsn="${T.names.length-1}"]`);if(el){el.focus();el.select()}return}
+  if(t.id==="pp-st-rm"){if(!t.dataset.armed){t.dataset.armed="1";t.textContent="再按一次移除（已填的組數會刪除）";setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent="移除站別表"}},3000);return}
+    const old=p.pool.st;delete p.pool.st;pjTouch(p);renderProj();toast("已移除站別表",()=>{p.pool.st=old;pjTouch(p);renderProj()});return}
+  const sd=t.closest("[data-ppsdel]");if(sd){const T=p.pool.st,i=+sd.dataset.ppsdel,nm=T.names[i];
+    if(!sd.dataset.armed){sd.dataset.armed="1";sd.textContent="確認?";setTimeout(()=>{if(sd.isConnected){delete sd.dataset.armed;sd.textContent="×"}},3000);return}
+    T.names.splice(i,1);["n","adv","itm"].forEach(k=>{if(T[k])delete T[k][nm]});pjTouch(p);renderProj();toast(`已刪除站別「${nm}」`);return}
+  const up=t.closest("[data-ppup]");if(up){const [k,st]=up.dataset.ppup.split("|"),X=ppSt(p),r=X&&X.rows.find(x=>x.st===st);if(!r)return;
+    if(k==="itm")ppUpsert(p,"itm:"+st,st,"pay",`Day1 ITM ${r.itm} 人 × ${fmt(X.R.cash)}（站別試算）`,r.cash);
+    else ppUpsert(p,"adm:"+st,st,"fee",`Day2 獎池提撥 ${X.R.adm}% 行政人事費用（${fmt(r.pool)} × ${X.R.adm}%）`,ppAdmAmt(r.pool,X.R));
+    pjTouch(p);renderProj();toast(k==="itm"?`已記入 ${st} Day1 ITM ${fmt(r.cash)}`:`已扣除 ${st} 行政人事費用 ${fmt(ppAdmAmt(r.pool,X.R))}`);return}
+  const un=t.closest("[data-ppun]");if(un){const [k,st]=un.dataset.ppun.split("|"),L=p.pool.log||[],i=L.findIndex(x=>x.key===k+":"+st);if(i>=0){const rm=L.splice(i,1)[0];pjTouch(p);renderProj();toast("已取消扣除",()=>{L.splice(i,0,rm);pjTouch(p);renderProj()})}return}
+  if(t.id==="pp-on"){p.pool=Object.assign({kw:p.name||"",log:[]},p.pool||{},{on:true});pjTouch(p);renderProj();return}
+  if(t.id==="pp-off"){if(!t.dataset.armed){t.dataset.armed="1";t.textContent="再按一次停用（紀錄保留）";setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent="停用"}},3000);return}
+    p.pool.on=false;pjTouch(p);renderProj();return}
+  const pd=t.closest("[data-ppdel]");if(pd){const L=p.pool.log||[],i=L.findIndex(x=>x.id===pd.dataset.ppdel);if(i<0)return;const rm=L.splice(i,1)[0];pjTouch(p);renderProj();
+    toast(`已刪除「${rm.desc||PP_T[rm.type][0]}」${fmt(num(rm.amt))}`,()=>{L.splice(i,0,rm);pjTouch(p);renderProj()});return}
   if(t.id==="pj-csv1"){pjCSV([p]);return}
   if(t.id==="pj-del"){if(!t.dataset.armed){t.dataset.armed="1";t.textContent="再按一次確認刪除";setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent="刪除活動"}},3000);return}
     const i=PJ.indexOf(p);PJ.splice(i,1);savePJ();pjSel=null;renderProj();toast(`已刪除活動「${p.name}」`,()=>{PJ.splice(i,0,p);savePJ();pjSel=p.id;renderProj()});return}
   const d=t.closest("[data-pjidel]");if(d){const i=p.items.findIndex(x=>x.id===d.dataset.pjidel);if(i<0)return;const rm=p.items.splice(i,1)[0];pjTouch(p);renderProj();
     toast(`已刪除「${rm.desc||rm.cat}」${fmt(num(rm.amt))}`,()=>{p.items.splice(i,0,rm);pjTouch(p);renderProj()})}});
+pjD.addEventListener("submit",e=>{if(e.target.id!=="pp-add")return;e.preventDefault();const p=pjCur();if(!p||!p.pool)return;
+  const amt=num($("ppa-amt").value);if(!amt){toast("請輸入金額");$("ppa-amt").focus();return}
+  const B=pjBrs(p),br=$("ppa-br")?$("ppa-br").value:B[0],type=$("ppa-type").value,date=$("ppa-date").value||todayISO();
+  (p.pool.log=p.pool.log||[]).push({id:uid(),date,branch:br,type,desc:$("ppa-desc").value.trim(),amt,note:$("ppa-note").value.trim(),by:ppBy(),at:Date.now()});
+  pjTouch(p);renderProj();$("ppa-type").value=type;$("ppa-date").value=date;if($("ppa-br"))$("ppa-br").value=br;$("ppa-desc").focus();toast(`已記錄 ${PP_T[type][0]} ${fmt(amt)}`)});
 pjD.addEventListener("submit",e=>{if(e.target.id!=="pj-add")return;e.preventDefault();const p=pjCur();if(!p)return;
   const q=$("pja-qty").value.trim(),u=$("pja-unit").value.trim(),desc=$("pja-desc").value.trim();
   if(!num(u)){toast("請輸入單價或價值");$("pja-unit").focus();return}
@@ -3714,6 +3908,8 @@ pjD.addEventListener("submit",e=>{if(e.target.id!=="pj-add")return;e.preventDefa
   $("pja-cat").value=keep.cat;$("pja-date").value=keep.date;if($("pja-br")&&$("pja-br").tagName==="SELECT")$("pja-br").value=keep.br;$("pja-desc").focus();toast(`已新增 ${fmt(Math.round(qty*num(u)))}`)});
 const SH_PJ_H=["活動名稱","執行場館","開始日期","結束日期","天數","負責人","項目日期","項目場館","類別","內容","數量","單價／價值","金額","備註"];
 const pjRows=list=>list.flatMap(p=>{const base=[p.name||"",p.venue||"",p.start||"",p.end||"",pjDays(p)??"",p.owner||""];
+  const pl=((p.pool||{}).log||[]).slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(l=>[...base,l.date||"",l.branch||"","獎池・"+((PP_T[l.type]||[""])[0]),l.desc||"","","",(PP_T[l.type]||[0,-1])[1]*num(l.amt),l.note||""]);
+  if(pl.length)return [...((p.items||[]).length?p.items.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(it=>[...base,it.date||"",it.branch||"",it.cat||"",it.desc||"",it.qty===""?"":num(it.qty),num(it.unit),num(it.amt),it.note||""]):[]),...pl];
   return (p.items||[]).length?p.items.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(it=>[...base,it.date||"",it.branch||"",it.cat||"",it.desc||"",it.qty===""?"":num(it.qty),num(it.unit),num(it.amt),it.note||""]):[[...base,"","","","","","","",""]]});
 function pjCSV(list){if(!list.length){toast("沒有活動");return}
   download(`活動專案_${list.length===1?list[0].name:todayISO()}.csv`,"﻿"+[SH_PJ_H,...pjRows(list)].map(r=>r.map(csvq).join(",")).join("\r\n"),"text/csv")}
