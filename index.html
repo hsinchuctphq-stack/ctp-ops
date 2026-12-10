@@ -4822,7 +4822,7 @@ const saveHQ=()=>store.set("fin:hq",HQ),saveRCN=()=>store.set("fin:recon",RCN);
    另自動列入：資金移轉、總會往來帳（帳戶選 NO哥代管）、交易資料（付款方式 NO哥保管）。出款勾 toBank＝存進凱基銀行。 */
 let NOGL=store.get("nogl")||[];const saveNOGL=()=>store.set("nogl",NOGL);
 function nogRows(){const R=[];
-  if(PERM.cashV||PERM.cashE)(typeof CASH!=="undefined"?CASH:[]).filter(c=>c.kind==="draw"&&c.dest!=="bank").forEach(c=>R.push({date:c.date,amt:num(c.amt),io:"in",item:"NO哥取款"+(c.desc?"："+c.desc:""),note:c.note,src:c.dest?"現金流水帳":"現金流水帳（未指定去向，暫列代管）",warn:!c.dest}));
+  if(PERM.cashV||PERM.cashE)(typeof CASH!=="undefined"?CASH:[]).filter(c=>c.kind==="draw"&&c.dest!=="bank").forEach(c=>R.push({date:c.date,amt:num(c.amt),io:"in",item:"NO哥取款"+(c.desc?"："+c.desc:""),note:c.note,src:"現金流水帳",cid:c.id}));   // 2026-12-10 沒指定去向＝NO哥代管（正常顯示，不再提示）
   XF.filter(x=>!x.cashId&&(x.from==="nog"||x.to==="nog")).forEach(x=>R.push({date:x.date,amt:num(x.amt),io:x.to==="nog"?"in":"out",item:x.note||`${FUNDS[x.from]||PARTIES[x.from]||x.from} → ${FUNDS[x.to]||PARTIES[x.to]||x.to}`,src:"資金移轉"}));
   HQ.filter(h=>h.fund==="nog"&&(h.kind==="上繳"||h.kind==="還款"||h.kind==="撥入")).forEach(h=>R.push({date:h.date,amt:num(h.amt),io:h.kind==="撥入"?"in":"out",item:HQK[h.kind]+(h.note?"："+h.note:""),src:"總會往來帳"}));
   TXm.filter(t=>t.pay==="NO哥保管"&&t.paydate&&!t.hqId).forEach(t=>R.push({date:t.paydate,amt:num(t.amt),io:t.dir==="in"?"in":"out",item:t.item||t.l2,src:"交易資料"}));
@@ -5433,7 +5433,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO(),ed=c
   const outChk=outs.filter(e=>e.chk),outPend=outs.filter(e=>!e.chk);
   const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?`<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷${e.inStart?"<br>含起始":""}</small>`:`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}${ed?"":" disabled"}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.salM?` <span class="cl-src" title="計入此月份損益表「正職薪資」">${+e.salM.slice(5)} 月薪資</span>`:""}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const DST={bank:"存凱基",nog:"NO哥代管"};
-  const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td>${ed?`<select class="in cl-dst" data-cashdest="${e.id}">${e.dest?"":`<option value="">未指定</option>`}${Object.entries(DST).map(([v,n])=>`<option value="${v}"${e.dest===v?" selected":""}>${n}</option>`).join("")}</select>`:`<span class="cl-src${e.dest?"":" ng"}">${DST[e.dest]||"未指定"}</span>`}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
+  const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td>${ed?`<select class="in cl-dst" data-cashdest="${e.id}">${Object.entries(DST).map(([v,n])=>`<option value="${v}"${(e.dest||"nog")===v?" selected":""}>${n}</option>`).join("")}</select>`:`<span class="cl-src">${DST[e.dest||"nog"]}</span>`}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
   const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat([SAL_CAT,"其他現金支出"]);
   const form=!ed?`<p class="note" style="margin:10px 0 0">檢視模式。${PERM.cashE?"要新增、核銷或盤點，請按右上「解鎖輸入」。":"新增、核銷、盤點需要「現金帳輸入」權限。"}</p>`:`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
     <div class="cl-fr"><label class="f"><span>日期</span><input class="in" type="date" id="cl-date" value="${today.startsWith(p)?today:end}"></label>
@@ -5671,7 +5671,7 @@ function renderNog(){const box=$("nog-body");if(!box)return;
       <p class="note" style="grid-column:1/-1;flex-basis:100%;margin:0">現金流水帳選「NO哥代管」的取款會自動列為入款；資金移轉、總會往來帳（從 NO哥代管付）、交易資料（付款方式 NO哥保管）也會自動列入，不用重複記。出款勾「存進凱基銀行」，凱基餘額會同步增加。</p></div>
     <div class="tbl-wrap" style="margin-top:12px"><table class="tx" style="min-width:860px"><thead><tr><th>日期</th><th>名目</th><th class="r">入款</th><th class="r">出款</th><th class="r">代管餘額</th><th>來源</th><th>備註</th><th></th></tr></thead><tbody>
       ${R.slice().reverse().map(r=>`<tr class="${r.warn?"cl-pend":""}"><td>${r.date}</td><td>${esc(r.item||"")}</td><td class="r">${r.io==="in"?fmt(r.amt):""}</td><td class="r">${r.io==="out"?fmt(r.amt):""}</td><td class="r"><b>${fmt(r.run)}</b></td>
-        <td><span class="cl-src">${esc(r.src)}</span></td><td>${esc(r.note||"")}${r.by?` <small class="mut">${esc(r.by)}</small>`:""}</td><td>${r.id?`<button class="icon-x" type="button" data-ngdel="${r.id}" aria-label="刪除">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="8" style="text-align:center;color:var(--mut);padding:18px">還沒有代管紀錄</td></tr>`}
+        <td><span class="cl-src">${esc(r.src)}</span></td><td>${(r.id||r.cid)&&cfAuthed()?`<input class="in" data-ngnote="${r.id?"m:"+r.id:"c:"+r.cid}" value="${esc(r.note||"")}" placeholder="備註" style="width:180px;padding:4px 6px">`:esc(r.note||"")}${r.by?` <small class="mut">${esc(r.by)}</small>`:""}</td><td>${r.id?`<button class="icon-x" type="button" data-ngdel="${r.id}" aria-label="刪除">×</button>`:""}</td></tr>`).join("")||`<tr><td colspan="8" style="text-align:center;color:var(--mut);padding:18px">還沒有代管紀錄</td></tr>`}
     </tbody></table></div>`}
 document.addEventListener("click",e=>{const t=e.target;if(!t.closest||!t.closest("#nog-panel")||!cfAuthed())return;
   const io=t.closest("[data-nogio]");if(io){NOGIO=io.dataset.nogio;renderNog();return}
@@ -5682,6 +5682,9 @@ document.addEventListener("click",e=>{const t=e.target;if(!t.closest||!t.closest
   const d=t.closest("[data-ngdel]");if(d){if(d.dataset.armed!=="1"){d.dataset.armed="1";d.textContent="確定？";setTimeout(()=>{if(d.isConnected){d.dataset.armed="";d.textContent="×"}},3000);return}
     NOGL=NOGL.filter(n=>n.id!==d.dataset.ngdel);saveNOGL();CACHE=null;renderCFS();toast("已刪除");return}
 });
+document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.ngnote||!cfAuthed())return;const [k,id]=t.dataset.ngnote.split(":"),v=t.value.trim();
+  if(k==="m"){const n=NOGL.find(x=>x.id===id);if(!n)return;n.note=v;saveNOGL()}else{const c=CASH.find(x=>x.id===id);if(!c)return;c.note=v;saveCASH()}
+  toast("備註已更新")});
 document.addEventListener("input",e=>{if(e.target.id==="ng-item"&&$("ng-bank")&&/凱基|存銀行|存入銀行/.test(e.target.value))$("ng-bank").checked=true});
 
 /* ---------- 2026-12-10 總會往來帳 ---------- */
