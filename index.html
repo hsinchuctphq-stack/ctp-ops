@@ -637,6 +637,7 @@ body{background:var(--bg);color:var(--ink)}
 .perm-t tr.own td{color:var(--muted)}
 .perm-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .perm-mine{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#cl-salm-f[hidden]{display:none}
 @media print{.cloud-badge{display:none}}
 
 /* 損益表 v3 */
@@ -4761,8 +4762,9 @@ function expInHTML(p){
   if(!EXB||!cfg.branches.includes(EXB))EXB=FR.b||cfg.homeBranch;const b=EXB;
   const amt=k=>expTx(p,b,k).reduce((a,t)=>a+num(t.amt),0);
   /* 2026-12-04 零用金庫已請款的同科目金額，顯示在對應列並計入小計（不寫入交易資料，避免重複） */
-  const VA={};allData().TX.filter(t=>t.src==="vault"&&t.period===p&&inBranch(t,b)).forEach(t=>{const m=EXREV[t.l1+"|"+t.l2];if(!m)return;const sub=(EXPC.find(c=>c[0]===m[0])||[,[]])[1];const k=m[0]+"|"+(sub.includes(m[1])?m[1]:"");VA[k]=(VA[k]||0)+signed(t)});
-  const va=k=>Math.round(VA[k]||0),vaTag=k=>va(k)?`<small class="exp-va" title="零用金庫已請款，已自動計入損益，不用再填">零用金庫 ${fmt(va(k))}</small>`:"";
+  const VA={},VC={v:0};allData().TX.filter(t=>t.src==="vault"&&t.period===p&&inBranch(t,b)).forEach(t=>{const m=EXREV[t.l1+"|"+t.l2];if(!m)return;const sub=(EXPC.find(c=>c[0]===m[0])||[,[]])[1];const k=m[0]+"|"+(sub.includes(m[1])?m[1]:"");VA[k]=(VA[k]||0)+signed(t)});
+  TXm.filter(t=>t.cashId&&t.period===p&&inBranch(t,b)).forEach(t=>{VA["人事|當月薪資"]=(VA["人事|當月薪資"]||0)+num(t.amt);VC.v+=num(t.amt)});   // 2026-12-10 現金流水帳登記的常態人事薪資
+  const va=k=>Math.round(VA[k]||0),vaTag=k=>k==="人事|當月薪資"&&VC.v?`<small class="exp-va" title="現金流水帳登記的常態人事薪資，已計入損益">現金薪資 ${fmt(VC.v)}</small>${va(k)-VC.v?`<small class="exp-va">零用金庫 ${fmt(va(k)-VC.v)}</small>`:""}`:va(k)?`<small class="exp-va" title="零用金庫已請款，已自動計入損益，不用再填">零用金庫 ${fmt(va(k))}</small>`:"";
   const inp=(k,ph)=>{const v=amt(k);return `<input class="in n" inputmode="numeric" data-exk="${esc(k)}" value="${v||""}" placeholder="${ph||"0"}" style="width:120px;text-align:right">`};
   let all=0;const rows=EXPC.map(([g,subs])=>{const tot=amt(g+"|")+va(g+"|")+subs.reduce((a,x)=>a+amt(g+"|"+x)+va(g+"|"+x),0);all+=tot;
     const sup=subs.includes("支援薪資")?(()=>{const a=(PL(allData().TX.filter(t=>t.src==="daily"),p,b).L["直接營運成本"]["非常態人事"]||0);return a?`<small style="color:var(--warn);margin-left:6px">日報人力支援已自動入帳 ${fmt(a)}，不用重複填</small>`:""})():"";
@@ -5017,6 +5019,11 @@ document.addEventListener("click",async e=>{if(e.target.id!=="pwc-save")return;
    kind：start＝起始金額（帳上餘額從這天起重設）、in＝其他收入、out＝其他現金支出、draw＝NO哥取款、count＝盤點（front 櫃台金庫、back 後方金庫、reason 差額原因）
    自動帶入：每日營收＝日報「實際應有現金」（compute().counted，含錯帳）−大祕寶費用−補充零用金（那部分本來就是金庫的錢）；零用金庫「請款」紀錄全部列入支出（補充、盤點是金庫內部移動，不列）。 */
 let CASH=store.get("cash")||[],CASHK="out";
+/* 2026-12-10 常態人事薪資：現金支出可選「常態人事薪資」並指定薪資月份（cash[].salM）；新增時同時在交易資料 fin:tx 建一筆
+   {id:"sal-"+現金id, l1:"固定營業費用", l2:"正職薪資", period:薪資月份, paydate:付款日, pay:"現金", cashId}，損益表依薪資月份計入人事支出；刪除現金紀錄時一併刪除。 */
+const SAL_CAT="常態人事薪資";let CLCAT="",CLHINT="";
+const SAL_HINT="常態人事薪資會自動列入所選「薪資月份」損益表的「正職薪資」（交易資料可看到，付款日＝上面的日期、付款方式＝現金）；財務總覽「各項支出填寫」的當月薪資不要再重複填。新增即視為已核銷。";
+const salDefM=d=>{const [y,m]=d.split("-").map(Number);return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,"0")}`};   // 預設上個月（通常月初發上月薪資）
 const saveCASH=()=>store.set("cash",CASH);
 const CASHKN={out:"現金支出",in:"其他收入",draw:"NO哥取款",count:"盤點",start:"起始金額"};
 function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.round(R.counted-(R.jpFee||0)-(R.E.petty||0)),est:false,petty:R.E.petty||0}}   // 2026-12-04 每日營收＝實際應有現金（含錯帳）− 大祕寶費用（大祕寶另外獨立）；補充零用金是金庫原本的錢，扣除}
@@ -5061,18 +5068,19 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO(),ed=c
   const dd=x=>x.slice(5).replace("-","/");
   const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"?[e.petty?`已扣補充零用金 ${fmt(e.petty)}`:"",e.late?`已扣逾期請款餐費 ${fmt(e.late)}`:""].filter(Boolean).map(t=>`<small class="mut">${t}</small>`).join("<br>"):esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const outChk=outs.filter(e=>e.chk),outPend=outs.filter(e=>!e.chk);
-  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?`<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷${e.inStart?"<br>含起始":""}</small>`:`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}${ed?"":" disabled"}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?`<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷${e.inStart?"<br>含起始":""}</small>`:`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}${ed?"":" disabled"}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.salM?` <span class="cl-src" title="計入此月份損益表「正職薪資」">${+e.salM.slice(5)} 月薪資</span>`:""}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
-  const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat(["其他現金支出"]);
+  const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat([SAL_CAT,"其他現金支出"]);
   const form=!ed?`<p class="note" style="margin:10px 0 0">檢視模式。${PERM.cashE?"要新增、核銷或盤點，請按右上「解鎖輸入」。":"新增、核銷、盤點需要「現金帳輸入」權限。"}</p>`:`<div class="cl-form"><div class="seg">${Object.entries(CASHKN).map(([x,n])=>`<button type="button" data-cashk="${x}" class="${k===x?"on":""}">${n}</button>`).join("")}</div>
     <div class="cl-fr"><label class="f"><span>日期</span><input class="in" type="date" id="cl-date" value="${today.startsWith(p)?today:end}"></label>
     ${k==="count"||k==="start"?`<label class="f"><span>櫃台金庫</span><input class="in n" id="cl-front" inputmode="numeric"></label><label class="f"><span>後方金庫</span><input class="in n" id="cl-back" inputmode="numeric"></label>${k==="count"?`<label class="f" style="flex:1"><span>差額原因</span><input class="in" id="cl-reason" placeholder="例如：換錢"></label>`:`<label class="f" style="flex:1"><span>說明</span><input class="in" id="cl-desc" placeholder="例如：12/1 開始記帳"></label>`}`
-    :`${k==="out"?`<label class="f"><span>支出分類</span><select class="in" id="cl-cat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`:""}
+    :`${k==="out"?`<label class="f"><span>支出分類</span><select class="in" id="cl-cat">${cats.map(c=>`<option${c===CLCAT?" selected":""}>${esc(c)}</option>`).join("")}</select></label>
+      <label class="f" id="cl-salm-f"${CLCAT===SAL_CAT?"":" hidden"}><span>薪資月份</span><input class="in" type="month" id="cl-salm" value="${salDefM(today.startsWith(p)?today:end)}"></label>`:""}
       <label class="f" style="flex:1"><span>${k==="start"?"說明":"項目"}</span><input class="in" id="cl-desc" placeholder="${k==="start"?"例如：12/1 帳上現金":k==="draw"?"用途（可不填）":"例如：千萬賽獎盃"}"></label>
       <label class="f"><span>金額</span><input class="in n" id="cl-amt" inputmode="numeric"></label>
       <label class="f"><span>備註</span><input class="in" id="cl-note"></label>`}
     <button class="btn primary" type="button" id="cl-add">新增</button></div>
-    <p class="note" style="margin:4px 0 0">${{out:"零用金庫的請款會自動列入（核對紙本後再勾「核銷」才扣帳上現金）；這裡只記沒有經過零用金庫的現金支出，新增即視為已核銷。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"分別輸入櫃台金庫、後方金庫的金額；從這天起，帳上現金以兩者合計重新計算。新增當下已勾核銷的支出，視為已含在這次起始金額內，不會再扣一次；之後才勾核銷的支出才會扣。"}[k]}</p></div>`;
+    <p class="note" id="cl-hint" style="margin:4px 0 0">${{out:CLCAT===SAL_CAT?SAL_HINT:"零用金庫的請款會自動列入（核對紙本後再勾「核銷」才扣帳上現金）；這裡只記沒有經過零用金庫的現金支出，新增即視為已核銷。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"分別輸入櫃台金庫、後方金庫的金額；從這天起，帳上現金以兩者合計重新計算。新增當下已勾核銷的支出，視為已含在這次起始金額內，不會再扣一次；之後才勾核銷的支出才會扣。"}[k]}</p></div>`;
   $("cl-body").innerHTML=`<div class="panel cl"><div class="ph"><h2>現金流水帳</h2><span class="sub">${ymLabel(p)} · 日報營收算到前一天、零用金庫請款自動帶入；今天以後的日期不列入</span></div>
     ${open==null&&!startM?`<div class="ar"><span class="ng">尚未設定起始金額。</span>請在下方選「起始金額」，輸入開始記帳那天的帳上現金。</div>`:""}
     <div class="cl-sum">
@@ -5099,15 +5107,22 @@ document.addEventListener("click",e=>{
   const ck=e.target.closest("[data-cashck]");if(ck){if(!cfAuthed()){e.preventDefault();return}const k=ck.dataset.cashck;if(ck.checked)CHK[k]={by:cfName(),at:Date.now()};else delete CHK[k];saveCHK();renderCFS();return}
   const dl=e.target.closest("[data-cashdel]");if(dl){if(!cfAuthed())return;const i=CASH.findIndex(x=>x.id===dl.dataset.cashdel);if(i<0)return;
     if(dl.dataset.armed!=="1"){dl.dataset.armed="1";dl.textContent="確定刪除？";setTimeout(()=>{if(dl.isConnected){dl.dataset.armed="";dl.textContent="×"}},3000);return}
-    CASH.splice(i,1);saveCASH();renderCFS();toast("已刪除");return}
+    const gone=CASH[i];if(gone.salM){if(PERM.fin){const n=TXm.length;TXm=TXm.filter(t=>t.cashId!==gone.id);if(TXm.length!==n)saveTXm()}else if(TXm.some(t=>t.cashId===gone.id)||!PERM.fin){toast("這筆薪資已計入損益表，刪除需要「財務報表」權限");return}}
+    CASH.splice(i,1);saveCASH();renderCFS();toast(gone.salM?"已刪除（損益表的這筆薪資也一併移除）":"已刪除");return}
   if(e.target.id!=="cl-add"||!cfAuthed())return;
   const k=CASHK,date=$("cl-date").value||todayISO(),rec={id:uid(),date,kind:k,by:cfName(),createdAt:Date.now()};
   if(k==="count"||k==="start"){if(!$("cl-front").value.trim()&&!$("cl-back").value.trim()){toast("請輸入櫃台金庫或後方金庫金額");return}rec.front=num($("cl-front").value);rec.back=num($("cl-back").value);
     if(k==="count")rec.reason=$("cl-reason").value.trim();else{rec.amt=rec.front+rec.back;rec.desc=$("cl-desc").value.trim()}}
    // 起始金額分櫃台／後方（2026-12-04），amt＝兩者合計
   else{rec.amt=num($("cl-amt").value);if(!$("cl-amt").value.trim()||(k!=="start"&&rec.amt<=0)){toast("請輸入金額");return}rec.desc=$("cl-desc").value.trim();rec.note=$("cl-note").value.trim();if(k==="out")rec.cat=$("cl-cat").value}
+  if(k==="out"&&rec.cat===SAL_CAT){const m=$("cl-salm").value;if(!/^\d{4}-\d{2}$/.test(m)){toast("請選擇薪資月份");$("cl-salm").focus();return}
+    if(!PERM.fin){toast("登記常態人事薪資需要「財務報表」權限（會寫入損益表）");return}
+    rec.salM=m;TXm.push({id:"sal-"+rec.id,date,branch:cfg.homeBranch,dir:"out",l1:"固定營業費用",l2:"正職薪資",item:`${+m.slice(5)} 月常態人事薪資${rec.desc?"："+rec.desc:""}`,amt:rec.amt,pay:"現金",paydate:date,period:m,
+      note:`現金流水帳：常態人事薪資（${cfName()} 登記）${rec.note?"；"+rec.note:""}`,cashId:rec.id,createdAt:Date.now()});saveTXm()}
   if(k==="out"){CHK["c:"+rec.id]={by:cfName(),at:Date.now()};saveCHK()}   // 手動現金支出：新增時視為已核銷
-  CASH.push(rec);saveCASH();renderCFS();toast(`已新增${CASHKN[k]}`)});
+  CASH.push(rec);saveCASH();renderCFS();toast(rec.salM?`已新增 ${+rec.salM.slice(5)} 月常態人事薪資，已計入該月正職薪資`:`已新增${CASHKN[k]}`)});
+document.addEventListener("change",e=>{if(e.target.id!=="cl-cat")return;CLCAT=e.target.value;const f=$("cl-salm-f");if(f)f.hidden=CLCAT!==SAL_CAT;
+  const h=$("cl-hint");if(h){if(h.textContent!==SAL_HINT)CLHINT=h.textContent;h.textContent=CLCAT===SAL_CAT?SAL_HINT:CLHINT}});   // 換分類只切換薪資月份欄與說明，不重畫（已填的金額不會清掉）
 
 function renderCFS(){
   const cv=cashCanView();if(!cv&&!PERM.fin){cfGate();return}   // 只有財務報表權限：看得到下方現金流量表，看不到現金流水帳
