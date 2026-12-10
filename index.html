@@ -3590,9 +3590,19 @@ const pjStatus=p=>{const t=todayISO();if(p.start&&t<p.start)return "soon";if(p.e
 const PJ_ST={now:["進行中","t-in"],soon:["即將開始","t-count"],done:["已結束",""]};
 const pjDays=p=>p.start&&p.end?daysBetween(p.start,p.end)+1:null;
 const pjRange=p=>p.start?`${p.start.replace(/-/g,"/")}${p.end&&p.end!==p.start?" – "+(p.end.slice(0,4)===p.start.slice(0,4)?p.end.slice(5):p.end).replace(/-/g,"/"):""}`:"未設定";
-function pjBrs(p){const B=pjBr(),s=new Set(p.venue==="共同"?B:[p.venue]);(p.items||[]).forEach(it=>it.branch&&s.add(it.branch));return B.filter(b=>s.has(b)).concat([...s].filter(b=>!B.includes(b)))}
+function pjBrs(p){const B=pjBr(),s=new Set(p.venue==="共同"?B:[p.venue]);pjItems(p).forEach(it=>it.branch&&s.add(it.branch));return B.filter(b=>s.has(b)).concat([...s].filter(b=>!B.includes(b)))}
+/* 零用金庫的活動支出（請款時選了這個活動專案，e.pj＝活動 id）自動列入支出明細，唯讀；類別可改（p.vxCat[金庫紀錄id]），預設依內容猜
+   零用金庫屬各館資料：目前這一館開這頁時把該館的紀錄存成快照 p.vx[館]＝{at,rows:[{id,date,desc,amt,req}]}，另一館看到的是快照 */
+const pjVCat=d=>/票|券/.test(d)?"活動票券":/獎|盃|禮/.test(d)?"獎品":/公關|餐|飲/.test(d)?"公關支出":"其他";
+function pjVSync(p){const h=shortBr(cfg.homeBranch);if(!pjBr().includes(h))return;
+  const rows=vault.filter(e=>e.kind==="out"&&!e.auto&&e.pj===p.id&&shortBr(brOf(e))===h).map(e=>({id:e.id,date:e.date||"",desc:e.desc||"",amt:num(e.amt),req:e.req||""})).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+  const V=p.vx||{},cur=V[h];if(!rows.length&&!cur)return;
+  if(!cur||JSON.stringify(cur.rows||[])!==JSON.stringify(rows)){p.vx=V;V[h]={at:Date.now(),rows};pjTouch(p)}}
+function pjItems(p){const out=(p.items||[]).slice(),C=p.vxCat||{};
+  Object.entries(p.vx||{}).forEach(([b,v])=>(v.rows||[]).forEach(r=>out.push({id:"v-"+r.id,vid:r.id,vault:true,date:r.date,branch:b,cat:C[r.id]||pjVCat(r.desc),desc:r.desc,qty:1,unit:r.amt,amt:r.amt,note:r.req?"請款人 "+r.req:""})));
+  return out}
 function pjSum(p){const brs=pjBrs(p),S={};brs.forEach(b=>{S[b]={};PJ_CATS.forEach(c=>S[b][c]=0)});
-  (p.items||[]).forEach(it=>{const b=S[it.branch]?it.branch:brs[0];const c=PJ_CATS.includes(it.cat)?it.cat:"其他";if(S[b])S[b][c]+=num(it.amt)});
+  pjItems(p).forEach(it=>{const b=S[it.branch]?it.branch:brs[0];const c=PJ_CATS.includes(it.cat)?it.cat:"其他";if(S[b])S[b][c]+=num(it.amt)});
   const cat=c=>brs.reduce((a,b)=>a+S[b][c],0),br=b=>PJ_CATS.reduce((a,c)=>a+S[b][c],0),total=PJ_CATS.reduce((a,c)=>a+cat(c),0);
   const bud=p.budget||{},bv=(b,c)=>num((bud[b]||{})[c]),budB=b=>PJ_CATS.reduce((a,c)=>a+bv(b,c),0),budT=brs.reduce((a,b)=>a+budB(b),0);
   const actB=b=>PJ_CATS.reduce((a,c)=>a+(bv(b,c)?S[b][c]:0),0),actT=brs.reduce((a,b)=>a+actB(b),0);   // 使用率只比對有填預算的項目
@@ -3606,7 +3616,7 @@ function renderProj(){
   document.querySelectorAll("#pj-st button").forEach(b=>b.className=b.dataset.v===pjSt?"on o":"");
   const vf=$("pj-venue").value;$("pj-venue").innerHTML=`<option value="">全部場館</option>`+[...pjBr(),"共同"].map(v=>`<option${v===vf?" selected":""}>${esc(v)}</option>`).join("");
   const q=($("pj-q").value||"").trim().toLowerCase(),yr=todayISO().slice(0,4);
-  PJ.forEach(ppSync);
+  PJ.forEach(ppSync);PJ.forEach(pjVSync);
   const ppL=PJ.filter(p=>p.pool&&p.pool.on),ppBal=ppL.reduce((a,p)=>a+ppSum(p).bal,0);
   // KPI：今年開始的活動
   const yl=PJ.filter(p=>(p.start||"").startsWith(yr)),yb={};pjBr().forEach(b=>yb[b]=0);let yt=0,ybud=0,yact=0;
@@ -3747,7 +3757,7 @@ function ppCx(p){const P=p.pool,X=ppSt(p),cx=P.cx||{},cols=cx.cols||PPCX_DEF,R=X
     const g=o.n*buy,cash=g-tk,pool=o.n*per,mi=u.mini!==undefined&&u.mini!==""?num(u.mini):(o.itm!=null?o.itm:null),mini=(mi||0)*R.cash;
     const chk=[];if(o.D){Object.keys(PPMAP).filter(m=>m&&(mapN(m)||o.D[m])).forEach(m=>{const a=cols.filter(c=>c.map===m).reduce((x,c)=>x+amt[c.id],0);if(a!==o.D[m])chk.push(`${PPMAP[m]}：日報 ${fmt(o.D[m])}，這裡 ${fmt(a)}`)});
       if(cash!==o.D.cash)chk.push(`現金收入：日報 ${fmt(o.D.cash)}，這裡 ${fmt(cash)}`)}
-    return Object.assign({},o,{k,u,date:u.date||(o.D?o.D.dates.join("、"):""),ppl:u.ppl,cc,amt,tk,g,cash,pool,mi,miSet:u.mini!==undefined&&u.mini!=="",mini,rem:pool-mini,chk})});
+    return Object.assign({},o,{k,u,date:u.date||(o.D?o.D.dates.join("、"):""),dk:u.date||(o.D?o.D.dates.slice().sort().pop():""),ppl:u.ppl,cc,amt,tk,g,cash,pool,mi,miSet:u.mini!==undefined&&u.mini!=="",mini,rem:pool-mini,chk})});
   rows.sort((a,b)=>a.f.localeCompare(b.f)||(a.date||"").localeCompare(b.date||"")||a.st.localeCompare(b.st));
   const stl=[...new Set(rows.map(r=>r.st))];
   return {cols,R,rows,stl,inc,allSt:X?X.rows.map(r=>r.st):(B.includes(h)?[h]:[]),held:cx.held||{},X}}
@@ -3763,9 +3773,6 @@ function ppCxHtml(p){const C=ppCx(p),{cols,rows,R}=C;
     <td>${fmt(r.pool)}</td><td><b>${fmt(r.rem)}</b></td>
     <td style="text-align:left;font-size:12px;font-family:var(--f-body);min-width:120px">${r.isB?(r.D?(r.chk.length?`<span style="color:var(--bad)">${r.chk.map(esc).join("<br>")}</span>`:`<span style="color:var(--good)">✓ 與日報相符</span>`):`<span style="color:var(--bad)">日報沒有這一場</span>`):`<span style="color:var(--muted)">手動填寫</span>`}</td></tr>`).join("");
   const foot=`<tr><td style="text-align:left"><b>合計</b></td><td></td><td>${rows.length} 場</td><td>${t(r=>num(r.ppl))?fmt(t(r=>num(r.ppl))):""}</td><td><b>${fmt(t("n"))}</b></td><td>${fmt(t("g"))}</td>${cols.map(c=>`<td>${fmt(t(r=>r.amt[c.id]))}</td>`).join("")}<td><b>${fmt(t("cash"))}</b></td><td>${fmt(t("mini"))}</td><td>${fmt(t("pool"))}</td><td><b>${fmt(t("rem"))}</b></td><td></td></tr>`;
-  const recon=C.stl.map(st=>{const L=rows.filter(r=>r.st===st),rem=L.reduce((a,r)=>a+r.rem,0),cash=L.reduce((a,r)=>a+r.cash,0),pool=L.reduce((a,r)=>a+r.pool,0),hv=C.held[st],d=hv===undefined||hv===""?null:num(hv)-rem;
-    return `<tr><td style="text-align:left;font-family:var(--f-body)"><b>${esc(st)}</b>（${L.length} 場）</td><td>${fmt(cash)}</td><td>${fmt(pool)}</td><td>${fmt(cash-pool)}</td><td>${fmt(L.reduce((a,r)=>a+r.mini,0))}</td><td><b>${fmt(rem)}</b></td>
-      <td>${inp(`data-ppcxh="${esc(st)}"`,hv===undefined||hv===""?"":fmt(num(hv)),110)}</td><td class="${d==null?"":d===0?"ok":"bad"}">${d==null?"":d===0?"✓ 相符":(d>0?"多 ":"少 ")+fmt(Math.abs(d))}</td></tr>`}).join("");
   const colSet=`<details id="pp-ccd" style="margin:6px 0 8px"${PPCC_OPEN?" open":""}><summary style="cursor:pointer;font-size:13px">票券／折扣欄位設定（${cols.map(c=>esc(c.name)).join("、")}）</summary>
     <div class="tbl-wrap" style="margin-top:6px"><table class="hist" style="min-width:520px;max-width:680px"><thead><tr><th style="text-align:left">欄位名稱</th><th>單價（每張／每人）</th><th style="text-align:left">對應日報欄位</th><th></th></tr></thead><tbody>
     ${cols.map((c,i)=>`<tr><td style="text-align:left"><input class="in" data-ppcc="name|${i}" value="${esc(c.name)}" style="width:140px;padding:4px 6px"></td><td><input class="in n" data-ppcc="unit|${i}" value="${esc(String(c.unit??""))}" style="width:90px;padding:4px 6px;text-align:right"></td>
@@ -3776,10 +3783,33 @@ function ppCxHtml(p){const C=ppCx(p),{cols,rows,R}=C;
     ${C.allSt.length>1?`<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;margin-bottom:6px">列出站別：${C.allSt.map(st=>`<label style="display:flex;gap:4px;align-items:center;cursor:pointer"><input type="checkbox" data-ppcxs="${esc(st)}"${C.inc(st)?" checked":""}>${esc(st)}</label>`).join("")}</div>`:""}
     ${colSet}
     ${rows.length?`<div class="tbl-wrap"><table class="hist" style="min-width:${1000+cols.length*70}px"><thead><tr><th style="text-align:left">站別</th><th>日期</th><th>場次</th><th>人次</th><th>發數</th><th>無折扣</th>${cols.map(c=>`<th>${esc(c.name)}<div style="font-weight:400;font-size:11px">× ${fmt(num(c.unit))}</div></th>`).join("")}<th>現金收入</th><th>MINI<div style="font-weight:400;font-size:11px">× ${fmt(R.cash)}</div></th><th>總獎池</th><th>剩餘獎金</th><th style="text-align:left">日報核對</th></tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>
-    <div style="font-weight:700;margin:12px 0 4px">獎金現金點收 <span style="font-weight:400;font-size:12px;color:var(--muted)">應有獎金現金＝各場剩餘獎金合計；輸入實際點收看差額</span></div>
-    <div class="tbl-wrap"><table class="hist" style="min-width:760px;max-width:960px"><thead><tr><th style="text-align:left">站別</th><th>現金收入</th><th>總獎池</th><th>店家收入<div style="font-weight:400;font-size:11px">現金 − 獎池</div></th><th>MINI 已發</th><th>應有獎金現金</th><th>實際點收</th><th>差額</th></tr></thead><tbody>${recon}</tbody></table></div>
-    <p class="note">館別站別每場的票券金額與現金收入會和日報核對，紅底＝對不上。應有獎金現金只扣 MINI；行政費提撥、重複晉級獎金、移交等其他異動以上面「本館獎池收支」的「目前應保管獎池」為準。</p>`
+    <p class="note">館別站別每場的票券金額與現金收入會和日報核對，紅底＝對不上。剩餘獎金的點收在本卡最上方「獎金現金點收」。</p>`
     :`<p class="note">${C.X?"勾選的站別目前沒有填組數的場次。":"活動期間本館日報還沒有對應的場次。"}</p>`}`}
+
+/* ---- 獎金現金點收（卡片最上方）：依點收日期累計應有獎金現金（點收日以前各場剩餘獎金），扣掉之前點收已代管的，只點收未代管的部分
+   p.pool.cx.counts＝[{id,date,st,due(當次未代管應有),amt(實際點收→轉代管),keeper,note,by,at}]；cx.held＝{站:實際點收草稿} */
+let PPRD="",PPRK="";
+function ppRec(p){const C=ppCx(p),cx=(p.pool.cx||{}),K=cx.counts||[],D=PPRD||todayISO();
+  return C.stl.map(st=>{const L=C.rows.filter(r=>r.st===st),inD=L.filter(r=>!r.dk||r.dk<=D),cum=inD.reduce((a,r)=>a+r.rem,0),
+      prev=K.filter(k=>k.st===st&&k.date<=D),prevDue=prev.reduce((a,k)=>a+num(k.due),0),held=K.filter(k=>k.st===st).reduce((a,k)=>a+num(k.amt),0),
+      un=cum-prevDue,hv=(cx.held||{})[st],has=hv!==undefined&&hv!=="";
+    return {st,n:inD.length,nAll:L.length,cum,prevDue,held,un,hv,has,diff:has?num(hv)-un:null,
+      cash:inD.reduce((a,r)=>a+r.cash,0),pool:inD.reduce((a,r)=>a+r.pool,0),mini:inD.reduce((a,r)=>a+r.mini,0),last:K.filter(k=>k.st===st).map(k=>k.date).sort().pop()||""}})}
+function ppRecHtml(p){const C=ppCx(p);if(!C.rows.length)return "";const R=ppRec(p),K=((p.pool.cx||{}).counts||[]).slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.at||0)-(a.at||0)),D=PPRD||todayISO();
+  const body=R.map(r=>`<tr><td style="text-align:left;font-family:var(--f-body)"><b>${esc(r.st)}</b>（${r.n} 場${r.n<r.nAll?`／共 ${r.nAll}`:""}）${r.last?`<div style="font-size:11px;color:var(--muted)">上次點收 ${esc(r.last.slice(5).replace("-","/"))}</div>`:""}</td>
+    <td>${fmt(r.cash)}</td><td>${fmt(r.pool)}</td><td>${fmt(r.mini)}</td><td>${fmt(r.cum)}</td><td>${r.held?fmt(r.held):""}</td><td><b style="font-size:15px">${fmt(r.un)}</b></td>
+    <td><input class="in n" data-ppcxh="${esc(r.st)}" value="${r.has?fmt(num(r.hv)):""}" style="width:110px;padding:4px 6px;text-align:right"></td>
+    <td data-pprcd="${esc(r.st)}" data-un="${r.un}" class="${r.diff==null?"":r.diff===0?"ok":"bad"}">${r.diff==null?"":r.diff===0?"✓ 相符":(r.diff>0?"多 ":"少 ")+fmt(Math.abs(r.diff))}</td>
+    <td><button class="btn sm primary" type="button" data-pprc="${esc(r.st)}"${r.has?"":" disabled"}>點收並轉代管</button></td></tr>`).join("");
+  const hist=K.length?`<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px">點收紀錄（${K.length} 次，已代管合計 ${fmt(K.reduce((a,k)=>a+num(k.amt),0))}）</summary><div class="tbl-wrap" style="margin-top:6px"><table class="hist" style="min-width:760px"><thead><tr><th>點收日期</th><th style="text-align:left">站別</th><th>未代管應有</th><th>實際點收（轉代管）</th><th>差額</th><th style="text-align:left">代管人／保管處</th><th style="text-align:left">登記</th><th></th></tr></thead><tbody>
+    ${K.map(k=>{const d=num(k.amt)-num(k.due);return `<tr><td>${esc((k.date||"").replace(/-/g,"/"))}</td><td style="text-align:left;font-family:var(--f-body)">${esc(k.st)}</td><td>${fmt(num(k.due))}</td><td><b>${fmt(num(k.amt))}</b></td><td class="${d?"bad":"ok"}">${d?(d>0?"多 ":"少 ")+fmt(Math.abs(d)):"✓"}</td><td style="text-align:left;font-family:var(--f-body)">${esc(k.keeper||"")}</td><td style="text-align:left;font-size:12px;color:var(--muted);font-family:var(--f-body)">${esc(k.by||"")}</td><td><button type="button" class="icon-x" data-pprcdel="${k.id}" aria-label="刪除點收紀錄">×</button></td></tr>`}).join("")}</tbody></table></div></details>`:"";
+  return `<div style="border:1px solid #e8d9b5;background:#fffbf2;border-radius:12px;padding:12px 14px;margin-bottom:14px">
+    <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0;font-size:15px">獎金現金點收</h3>
+      <label class="f" style="width:150px;margin:0"><span>點收日期</span><input class="in" type="date" id="pprc-date" value="${D}"></label>
+      <label class="f" style="width:180px;margin:0"><span>代管人／保管處</span><input class="in" id="pprc-keeper" value="${esc(PPRK)}" placeholder="例如：NO哥、後方金庫"></label>
+      <span style="font-size:12px;color:var(--muted);flex:1;min-width:260px">應有＝點收日以前各場剩餘獎金（總獎池 − MINI）累計；點收後轉為代管，下次只點收未代管的部分</span></div>
+    <div class="tbl-wrap"><table class="hist" style="min-width:1000px"><thead><tr><th style="text-align:left">站別</th><th>現金收入</th><th>總獎池</th><th>MINI 已發</th><th>累計應有獎金</th><th>已代管</th><th>未代管應有</th><th>實際點收</th><th>差額</th><th></th></tr></thead><tbody>${body}</tbody></table></div>
+    ${hist}</div>`}
 
 function ppCard(p){
   const P=p.pool;
@@ -3805,6 +3835,7 @@ function ppCard(p){
   const allLeft=S.allPool?S.allPool-S.allPaid:0;
   return `<div class="card">
     <div class="card-h"><h2>獎池追蹤 <span class="sub">日報裡賽事名稱包含關鍵字的 MTT 場次自動計入；記下已發放與撥出，就知道現在應該保管多少獎池</span></h2><span class="spacer"></span><button class="btn sm" type="button" id="pp-off">停用</button></div>
+    ${ppRecHtml(p)}
     <div class="kpis" style="margin:0 0 12px">
       <div class="kpi hl"><div class="k">目前應保管獎池${multi?"（兩館）":"（"+esc(B[0])+"）"}</div><div class="v${S.bal<0?" bad":""}">${fmt(S.bal)}</div><div class="ks">已發放／扣除 ${fmt(S.T("minus"))}${S.T("plus")?"・撥入 "+fmt(S.T("plus")):""}</div></div>
       <div class="kpi"><div class="k">${multi?"兩館":esc(B[0])}收入獎池</div><div class="v">${fmt(S.T("inP"))}</div><div class="ks">${fmt(S.T("ne"))} 組${S.allPool?"・占全賽事 "+pct(S.T("inP"),S.allPool):""}</div></div>
@@ -3847,7 +3878,7 @@ function ppCard(p){
 function renderPjDetail(){
   const el=$("pj-detail"),p=PJ.find(x=>x.id===pjSel);if(!p){el.innerHTML="";return}
   const B=pjBr(),Z=pjSum(p),st=PJ_ST[pjStatus(p)],single=p.venue!=="共同",home=shortBr(cfg.homeBranch);
-  const items=(p.items||[]).slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")||0);
+  const items=pjItems(p).sort((a,b)=>(a.date||"").localeCompare(b.date||"")||0),vN=items.filter(x=>x.vault).length;
   const brSel=(id,v,attr)=>single&&B.includes(p.venue)&&(!v||v===p.venue)?`<span class="tag t-count">${esc(p.venue)}</span>`:`<select class="in" ${attr} style="width:auto">${Z.brs.concat(B.filter(b=>!Z.brs.includes(b))).map(b=>`<option${b===v?" selected":""}>${esc(b)}</option>`).join("")}</select>`;
   const catSel=(v,attr)=>`<select class="in" ${attr} style="width:auto">${PJ_CATS.map(c=>`<option${c===v?" selected":""}>${c}</option>`).join("")}</select>`;
   const sumRows=PJ_CATS.filter(c=>c!=="其他"||Z.cat("其他")||Z.brs.some(b=>Z.bv(b,"其他"))).map(c=>`<tr><td>${c}</td>${Z.brs.map(b=>{const a=Z.S[b][c],bd=Z.bv(b,c);return `<td><input class="in n" data-pjb="${esc(b)}|${c}" value="${bd?fmt(bd):""}" placeholder="預算" style="width:96px;margin-left:auto"></td><td><b>${fmt(a)}</b></td><td class="${bd&&a>bd?"bad":""}">${bd?(a-bd>0?"+":a-bd<0?"−":"")+fmt(Math.abs(a-bd)):""}</td>`}).join("")}${Z.brs.length>1?`<td><b>${fmt(Z.cat(c))}</b></td>`:""}</tr>`).join("");
@@ -3872,7 +3903,7 @@ function renderPjDetail(){
     ${ref&&(ref.act||ref.pr||ref.jp)?`<p class="note">參考：活動期間 ${esc(home)} 日報共 ${ref.days} 天登記「活動／抽獎」${fmt(ref.act)}、「公關票券／優惠券」${fmt(ref.pr)}${ref.jp?`、「HHJP 票券」${fmt(ref.jp)}`:""}（所有場次合計，不一定都屬於這個活動，已在日報入帳，這裡不重複計算）。</p>`:""}
   </div>
   <div class="card">
-    <div class="card-h"><h2>支出明細 <span class="sub">活動票券、公關支出、獎品內容與價值；金額＝數量 × 單價／價值</span></h2></div>
+    <div class="card-h"><h2>支出明細 <span class="sub">活動票券、公關支出、獎品內容與價值；金額＝數量 × 單價／價值。零用金庫請款時選了這個活動的「活動支出」會自動列入${vN?`（目前 ${vN} 筆）`:""}</span></h2></div>
     <form class="v-form" id="pj-add" autocomplete="off">
       <label class="f" style="width:140px"><span>日期</span><input class="in" type="date" id="pja-date" value="${p.start&&todayISO()<p.start?p.start:p.end&&todayISO()>p.end?p.end:todayISO()}"></label>
       <div class="f" style="width:auto"><span>場館</span>${brSel("pja-br",single?p.venue:"",'id="pja-br"')}</div>
@@ -3884,7 +3915,10 @@ function renderPjDetail(){
       <button class="btn primary" type="submit">新增一筆</button>
     </form>
     <div class="tbl-wrap" style="margin-top:12px"><table class="hist p-table" style="min-width:980px"><thead><tr><th>日期</th><th>場館</th><th>類別</th><th>內容</th><th>數量</th><th>單價／價值</th><th>金額</th><th>備註</th><th></th></tr></thead><tbody>
-      ${items.map(it=>`<tr><td><input class="in" type="date" data-pji="${it.id}|date" value="${it.date||""}" style="width:140px"></td>
+      ${items.map(it=>it.vault?`<tr style="background:#f6f8fb"><td style="font-family:var(--f-num)">${esc((it.date||"").replace(/-/g,"/"))}</td><td><span class="tag t-count">${esc(it.branch)}</span></td>
+        <td>${catSel(it.cat,`data-pjvc="${esc(it.vid)}"`)}</td><td style="text-align:left;font-family:var(--f-body)">${esc(it.desc||"")} <span class="tag" style="margin-left:4px">零用金庫</span></td>
+        <td style="text-align:right">1</td><td style="text-align:right;font-family:var(--f-num)">${fmt(it.amt)}</td><td style="text-align:right;font-family:var(--f-num)"><b>${fmt(it.amt)}</b></td>
+        <td style="font-size:12px;color:var(--muted);font-family:var(--f-body)">${esc(it.note)}</td><td></td></tr>`:`<tr><td><input class="in" type="date" data-pji="${it.id}|date" value="${it.date||""}" style="width:140px"></td>
         <td>${brSel("",it.branch,`data-pji="${it.id}|branch"`)}</td><td>${catSel(it.cat,`data-pji="${it.id}|cat"`)}</td>
         <td><input class="in" data-pji="${it.id}|desc" value="${esc(it.desc||"")}" style="width:220px"></td>
         <td><input class="in n" data-pji="${it.id}|qty" value="${esc(show(it.qty))}" style="width:64px"></td>
@@ -3902,20 +3936,26 @@ $("pj-venue").addEventListener("change",renderProj);$("pj-q").addEventListener("
 $("pj-new").addEventListener("click",pjNew);
 $("pj-table").addEventListener("click",e=>{const o=e.target.closest("[data-pjopen]");if(!o)return;e.preventDefault();pjSel=o.dataset.pjopen;renderProj();$("pj-detail").scrollIntoView({behavior:"smooth",block:"start"})});
 const pjD=$("pj-detail");
+pjD.addEventListener("input",e=>{const t=e.target;if(!t.dataset.ppcxh)return;const st=t.dataset.ppcxh,v=t.value.trim(),td=[...pjD.querySelectorAll("[data-pprcd]")].find(x=>x.dataset.pprcd===st),b=[...pjD.querySelectorAll("[data-pprc]")].find(x=>x.dataset.pprc===st);
+  if(td){const d=v===""?null:num(v)-num(td.dataset.un);td.className=d==null?"":d===0?"ok":"bad";td.textContent=d==null?"":d===0?"✓ 相符":(d>0?"多 ":"少 ")+fmt(Math.abs(d))}
+  if(b)b.disabled=v==="";const p=pjCur();if(p&&p.pool){const cx=p.pool.cx=p.pool.cx||{};cx.held=cx.held||{};if(v==="")delete cx.held[st];else cx.held[st]=num(v)}});
 pjD.addEventListener("toggle",e=>{if(e.target.id==="pp-ccd")PPCC_OPEN=e.target.open},true);
 pjD.addEventListener("change",e=>{const p=pjCur();if(!p)return;const t=e.target;
   if(t.dataset.pjf){if(t.value==="__new"){const nm=askNewPerson();if(nm)p.owner=nm;pjTouch(p);renderProj();return}
     const f=t.dataset.pjf;p[f]=f==="name"||f==="note"?t.value.trim():t.value;
     if(f==="start"||f==="end"){if(!p[f]){toast("日期不能空白");t.value=f==="start"?p.end:p.start;p[f]=t.value}if(p.start&&p.end&&p.start>p.end){const x=p.start;p.start=p.end;p.end=x}}
     pjTouch(p);if(f!=="note")renderProj();return}
+  if(t.dataset.pjvc){p.vxCat=p.vxCat||{};p.vxCat[t.dataset.pjvc]=t.value;pjTouch(p);renderProj();return}
   if(t.dataset.pjb){const [b,c]=t.dataset.pjb.split("|");p.budget=p.budget||{};p.budget[b]=p.budget[b]||{};const v=t.value.trim();if(v==="")delete p.budget[b][c];else p.budget[b][c]=num(v);pjTouch(p);renderProj();return}
   if(t.dataset.ppf){const f=t.dataset.ppf,v=t.value.trim();p.pool=p.pool||{on:true};
     if(f==="kw")p.pool.kw=v;else if(f==="buy")p.pool.buy=v===""?"":num(v);else p.pool[f]=v===""?"":num(v);
     if(f==="kw"&&p.pool.auto)delete p.pool.auto[shortBr(cfg.homeBranch)];pjTouch(p);renderProj();return}
+  if(t.id==="pprc-date"){PPRD=t.value||todayISO();renderProj();return}
+  if(t.id==="pprc-keeper"){PPRK=t.value.trim();return}
   if(t.dataset.ppcx||t.dataset.ppcxs||t.dataset.ppcxh||t.dataset.ppcc){const P=p.pool;if(!P)return;const cx=P.cx=P.cx||{};const v=t.value.trim();
     if(!cx.cols)cx.cols=PPCX_DEF.map(c=>Object.assign({},c));
     if(t.dataset.ppcxs){if(!cx.st){cx.st={};ppCx(p).allSt.forEach(st=>{if(pjBr().includes(st))cx.st[st]=true})}if(t.checked)cx.st[t.dataset.ppcxs]=true;else delete cx.st[t.dataset.ppcxs]}
-    else if(t.dataset.ppcxh){cx.held=cx.held||{};if(v==="")delete cx.held[t.dataset.ppcxh];else cx.held[t.dataset.ppcxh]=num(v)}
+    else if(t.dataset.ppcxh){cx.held=cx.held||{};if(v==="")delete cx.held[t.dataset.ppcxh];else cx.held[t.dataset.ppcxh]=num(v);pjTouch(p);return}
     else if(t.dataset.ppcc){const [f,i]=t.dataset.ppcc.split("|"),c=cx.cols[+i];if(!c)return;c[f]=f==="unit"?num(v):v}
     else{const a=t.dataset.ppcx.split("|"),f=a[0],k=a[1]+"|"+a[2];cx.r=cx.r||{};const u=cx.r[k]=cx.r[k]||{};
       if(f==="c"){u.c=u.c||{};if(v==="")delete u.c[a[3]];else u.c[a[3]]=num(v)}else if(v==="")delete u[f];else u[f]=f==="date"?v:num(v)}
@@ -3941,6 +3981,13 @@ pjD.addEventListener("focusout",e=>{const el=e.target;if(el.classList.contains("
 pjD.addEventListener("click",e=>{const p=pjCur();if(!p)return;const t=e.target;
   const v=t.closest("[data-pjvenue]");if(v){p.venue=v.dataset.pjvenue;pjTouch(p);renderProj();return}
   if(t.id==="pj-close"){pjSel=null;renderProj();return}
+  const rc=t.closest("[data-pprc]");if(rc){const st=rc.dataset.pprc,r=ppRec(p).find(x=>x.st===st);if(!r||!r.has)return;const cx=p.pool.cx=p.pool.cx||{},D=PPRD||todayISO();
+    if(!rc.dataset.armed){rc.dataset.armed="1";rc.textContent=`確認 ${fmt(num(r.hv))} 轉代管？`;setTimeout(()=>{if(rc.isConnected){delete rc.dataset.armed;rc.textContent="點收並轉代管"}},3000);return}
+    (cx.counts=cx.counts||[]).push({id:uid(),date:D,st,due:r.un,amt:num(r.hv),keeper:PPRK,by:ppBy(),at:Date.now()});delete cx.held[st];pjTouch(p);renderProj();
+    toast(`${st} ${D.slice(5).replace("-","/")} 點收 ${fmt(num(r.hv))}，已轉代管${r.diff?`（${r.diff>0?"多":"少"} ${fmt(Math.abs(r.diff))}）`:""}`);return}
+  const rcd=t.closest("[data-pprcdel]");if(rcd){const K=(p.pool.cx||{}).counts||[],i=K.findIndex(x=>x.id===rcd.dataset.pprcdel);if(i<0)return;
+    if(!rcd.dataset.armed){rcd.dataset.armed="1";rcd.textContent="確認?";setTimeout(()=>{if(rcd.isConnected){delete rcd.dataset.armed;rcd.textContent="×"}},3000);return}
+    const rm=K.splice(i,1)[0];pjTouch(p);renderProj();toast("已刪除點收紀錄",()=>{K.splice(i,0,rm);pjTouch(p);renderProj()});return}
   if(t.id==="pp-cc-add"||t.closest("[data-ppccdel]")){const cx=p.pool.cx=p.pool.cx||{};if(!cx.cols)cx.cols=PPCX_DEF.map(c=>Object.assign({},c));
     if(t.id==="pp-cc-add")cx.cols.push({id:"c"+uid(),name:"新欄位",unit:3500,map:""});else cx.cols.splice(+t.closest("[data-ppccdel]").dataset.ppccdel,1);
     PPCC_OPEN=true;pjTouch(p);renderProj();return}
@@ -3981,8 +4028,8 @@ pjD.addEventListener("submit",e=>{if(e.target.id!=="pj-add")return;e.preventDefa
 const SH_PJ_H=["活動名稱","執行場館","開始日期","結束日期","天數","負責人","項目日期","項目場館","類別","內容","數量","單價／價值","金額","備註"];
 const pjRows=list=>list.flatMap(p=>{const base=[p.name||"",p.venue||"",p.start||"",p.end||"",pjDays(p)??"",p.owner||""];
   const pl=((p.pool||{}).log||[]).slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(l=>[...base,l.date||"",l.branch||"","獎池・"+((PP_T[l.type]||[""])[0]),l.desc||"","","",(PP_T[l.type]||[0,-1])[1]*num(l.amt),l.note||""]);
-  if(pl.length)return [...((p.items||[]).length?p.items.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(it=>[...base,it.date||"",it.branch||"",it.cat||"",it.desc||"",it.qty===""?"":num(it.qty),num(it.unit),num(it.amt),it.note||""]):[]),...pl];
-  return (p.items||[]).length?p.items.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(it=>[...base,it.date||"",it.branch||"",it.cat||"",it.desc||"",it.qty===""?"":num(it.qty),num(it.unit),num(it.amt),it.note||""]):[[...base,"","","","","","","",""]]});
+  if(pl.length)return [...pjItems(p).sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(it=>[...base,it.date||"",it.branch||"",it.cat||"",(it.desc||"")+(it.vault?"（零用金庫）":""),it.qty===""?"":num(it.qty),num(it.unit),num(it.amt),it.note||""]),...pl];
+  const I=pjItems(p);return I.length?I.sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(it=>[...base,it.date||"",it.branch||"",it.cat||"",(it.desc||"")+(it.vault?"（零用金庫）":""),it.qty===""?"":num(it.qty),num(it.unit),num(it.amt),it.note||""]):[[...base,"","","","","","","",""]]});
 function pjCSV(list){if(!list.length){toast("沒有活動");return}
   download(`活動專案_${list.length===1?list[0].name:todayISO()}.csv`,"﻿"+[SH_PJ_H,...pjRows(list)].map(r=>r.map(csvq).join(",")).join("\r\n"),"text/csv")}
 $("pj-csv").addEventListener("click",()=>pjCSV(PJ.slice().sort((a,b)=>(a.start||"").localeCompare(b.start||""))));
@@ -4170,7 +4217,7 @@ function capHTML(o,amt,skipApp,pjAttr){const b=brOf(o),m=(o.date||"").slice(0,7)
   if(o.cat===PJ_CAT){
     const sel=pjAttr?pjSelHTML(pjAttr,b,o.pj):"";const p=PJ.find(x=>x.id===o.pj);
     if(!p)return `<div class="ar"><b>活動專案</b>${sel||`<span class="ng">沒有對應的活動專案</span>`}${pjAttr?`<span class="mut">活動支出依活動專案在${sb}的預算計算</span>`:""}</div>`;
-    const bd=pjBud(p,b),U=pjUse(p.id,b,skipApp),reg=(()=>{const Z=pjSum(p);return Z.S[shortBr(b)]?PJ_CATS.reduce((s,c)=>s+Z.S[shortBr(b)][c],0):0})();
+    const bd=pjBud(p,b),U=pjUse(p.id,b,skipApp),reg=(p.items||[]).filter(it=>(it.branch||p.venue)===shortBr(b)).reduce((s,it)=>s+num(it.amt),0);
     const after=U.paid+amt;
     return `<div class="ar"><b>活動專案</b>${sel||`<b>${esc(p.name||"")}</b>`}<span class="mut">${sb}活動預算 ${bd?fmt(bd):"未設定"}｜零用金已請款 ${fmt(U.paid)}${U.pend?`｜已核准待請款 ${fmt(U.pend)}`:""}${reg?`｜活動專案明細已登記 ${fmt(reg)}（參考）`:""}</span>
       ${!amt||!bd?"":after>bd?`<span class="ng">⚠ 這筆後超出活動預算 ${fmt(after-bd)}（只提醒）</span>`:after+U.pend>bd?`<span class="ng">⚠ 加上已核准待請款會超出 ${fmt(after+U.pend-bd)}（只提醒）</span>`:`<span class="ok">✓ 在活動預算內，剩餘 ${fmt(bd-after)}</span>`}</div>`}
