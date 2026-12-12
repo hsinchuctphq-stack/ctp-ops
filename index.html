@@ -4171,6 +4171,8 @@ $("op-scope").addEventListener("click",e=>{const b=e.target.closest("button");if
 $("op-month").addEventListener("change",renderOps);
 document.querySelectorAll("[data-opstep]").forEach(b=>b.addEventListener("click",()=>{const m=$("op-month").value||todayISO().slice(0,7);$("op-month").value=+b.dataset.opstep<0?prevYM(m):nextYM(m);renderOps()}));
 $("op-body").addEventListener("mousemove",opHover);
+$("mp-body").addEventListener("mousemove",opHover);
+$("mp-body").addEventListener("mouseout",e=>{const c=e.target.closest("[data-opch]");if(c&&!c.contains(e.relatedTarget)){c.querySelector(".tip").hidden=true;c.querySelector(".op-x").setAttribute("opacity","0")}});
 $("op-body").addEventListener("mouseout",e=>{const c=e.target.closest("[data-opch]");if(c&&!c.contains(e.relatedTarget)){c.querySelector(".tip").hidden=true;c.querySelector(".op-x").setAttribute("opacity","0")}});
 $("op-body").addEventListener("change",e=>{const t=e.target;
   if(t.id==="op-allexp"){cfg.expShowAll=t.checked;saveCfg();renderOps();return}
@@ -6107,6 +6109,22 @@ const RATIO_DEF=[
   ["損益兩平營收淨額","bep","固定營運成本 ÷（1 − 變動成本率）；未入帳的固定費用以預估值計入"],
   ["安全邊際率","safety","（營業收入淨額 − 損益兩平）÷ 營業收入淨額。負數代表未達損益兩平"]];
 const fmtR=(k,v)=>v==null||!isFinite(v)?"—":k==="bep"?fmt(v):fpct(v);
+/* 2026-12-12 經營分析指標的白話說明（由來、涵義、怎麼看） */
+const RATIO_HELP=[
+  ["優惠折讓率","營業收入是照價目算的服務費；實際收到前，會先被賽事優惠、活動票券、公關票券、獎池票券等讓利扣掉。這個比率把「讓出去多少」單獨拿出來看。",
+    "每收 100 元服務費，有多少讓給了客人。","比率上升＝促銷力道變大或票券發得多。要搭配營收一起看：折讓率升高、營收也明顯增加，代表促銷有效；折讓率升高、營收沒動，就是白讓。"],
+  ["人事成本率","撲克館是服務業，最大的成本是人。把正職薪資、PT 薪資、獎金、勞健保、二代健保，加上日報的人力支援（非常態人事）全部合計，除以營業收入淨額。",
+    "每賺 100 元淨營收，要花多少在人身上。","營收下滑或排班過多都會讓它變高；淡季最需要注意。薪資通常月初才發，若當月還沒入帳，本月欄位會用近 3 個月中位數先估進去。"],
+  ["占用成本率","零售、餐飲業常用的「場地成本」觀念（occupancy cost）：只要開門營業就一定要付的場地費用——租金、管理費、車位租金、水電費。",
+    "場地費用吃掉營收的比例。","這些費用幾乎固定，所以營收越高、比率越低。比率偏高代表場地相對營收太貴，或是營收不夠撐起這個場地。"],
+  ["餐點成本率","限時賽提供給玩家的餐點（玩家餐點科目）÷ 營業收入淨額。",
+    "每 100 元淨營收，有多少花在玩家餐點。","和限時場次、人數有關；比率突然升高時，可以檢查餐點單價或是否有逾期請款的餐費。"],
+  ["變動成本率","管理會計把成本分成「固定」和「變動」兩種：變動成本會跟著營業量增減，這裡＝直接營運成本（保底補足、玩家餐點、人力支援、活動成本…）＋變動營運成本（活動、行銷、耗材、器材、其他雜支）。",
+    "每多做 100 元營收，有多少會被變動成本吃掉；1 − 變動成本率＝「邊際貢獻率」，才是真正能拿去付固定成本、賺錢的部分。","越低越好。變動成本率越高，要做到損益兩平需要的營收就越多。"],
+  ["損益兩平營收淨額","來自「成本－數量－利潤分析」（CVP 分析、Break-even Analysis）：固定成本 ÷ 邊際貢獻率（1 − 變動成本率）。",
+    "一個月營收淨額至少要做到多少，才不會虧錢。","當月營收淨額高於這個數字就是有賺。本月若還有固定費用沒入帳，會用近 3 個月中位數先估進去，避免月初看起來太樂觀。"],
+  ["安全邊際率","同樣來自 CVP 分析：（營業收入淨額 − 損益兩平營收）÷ 營業收入淨額。",
+    "營收離「開始虧錢」還有多少緩衝。例如 30%＝營收就算少 30% 也還打平。","越高越安全；負數代表營收不足以打平固定成本，要靠提升營收或降低成本改善。"]];
 const isCurMonth=p=>p===todayISO().slice(0,7);
 
 /* ---------- 月度損益表 ---------- */
@@ -6152,7 +6170,19 @@ function mplParts(){
     <span class="seg">${[["q","本季"],["pq","上季"],["3","近 3 月"],["h","半年"],["y","今年"]].map(([k,l])=>`<button type="button" class="${RRG.k===k?"on":""}" data-rrq="${k}">${l}</button>`).join("")}</span></span>`;
   const rat=`<div class="panel"><div class="ph"><h2>經營分析指標</h2><span class="sub">占比以營業收入淨額為分母${miss.length?" · 本月人事、占用成本與損益兩平已計入預估未入帳費用":""}</span>${rCtl}</div><div class="tbl-wrap"><table class="lst rt"><tr><th>指標</th><th class="r">本月</th><th class="r">上月</th><th class="r">本年累計</th><th class="r" title="${rL} 個月">${rLab(rf,rt)}</th><th class="r" title="前一段同長度期間：${rLab(pf,pt)}">前一期間<br><small>${rLab(pf,pt)}</small></th><th>計算方式</th></tr>
     ${RATIO_DEF.map(([lb,k,ds])=>`<tr><td>${lb}</td><td class="r">${fmtR(k,Rc[k])}</td><td class="r">${Rp?fmtR(k,Rp[k]):"—"}</td><td class="r">${fmtR(k,Ry[k])}</td><td class="r"><b>${Rr?fmtR(k,Rr[k]):"—"}</b></td><td class="r">${Rq?fmtR(k,Rq[k]):"—"}</td><td class="ds">${ds}</td></tr>`).join("")}
-    <tr><td>營業收入淨額</td><td class="r">${fmt(cur.net)}</td><td class="r">${pv?fmt(prev.net):"—"}</td><td class="r">${fmt(ytd.net)}</td><td class="r"><b>${rg.n?fmt(rg.net):"—"}</b></td><td class="r">${prg.n?fmt(prg.net):"—"}</td><td class="ds">選定期間各月加總後再算比率（多月份不加計預估未入帳費用）</td></tr></table></div></div>`;
+    <tr><td>營業收入淨額</td><td class="r">${fmt(cur.net)}</td><td class="r">${pv?fmt(prev.net):"—"}</td><td class="r">${fmt(ytd.net)}</td><td class="r"><b>${rg.n?fmt(rg.net):"—"}</b></td><td class="r">${prg.n?fmt(prg.net):"—"}</td><td class="ds">選定期間各月加總後再算比率（多月份不加計預估未入帳費用）</td></tr></table></div>
+    ${(()=>{const tM=ymSpan(ymAdd(p,-11),p),tP=tM.map(m=>get(m,b)),tR=tP.map(x=>x&&x.n?ratios(x):null),tLab=tM.map(m=>+m.slice(5)+" 月");   // 2026-12-12 近 12 個月趨勢圖
+      const pv2=k=>tR.map(r=>r&&r[k]!=null&&isFinite(r[k])?Math.round(r[k]*10)/10:null);
+      const c1=opChart("mpr",tLab,[{name:"優惠折讓率",short:"優惠",color:"#8f6d22",vals:pv2("disc")},{name:"人事成本率",short:"人事",color:"#3987e5",vals:pv2("labor")},{name:"占用成本率",short:"占用",color:"#d95926",vals:pv2("occ")},{name:"餐點成本率",short:"餐點",color:"#2a9d6f",vals:pv2("meal")},{name:"變動成本率",short:"變動",color:"#8e5bd1",vals:pv2("vr")}],"line",v=>(Math.round(v*10)/10)+"%");
+      const c2=opChart("mpb",tLab,[{name:"營業收入淨額",color:"#3987e5",vals:tP.map(x=>x&&x.n?x.net:null)},{name:"損益兩平營收",color:"#d95926",vals:tR.map(r=>r&&r.bep!=null?Math.round(r.bep):null)}],"bar",(v,full)=>full?fmt(v):fmtK(v));
+      return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:22px;margin-top:16px">
+        <div><div style="font-weight:700;font-size:13px;margin-bottom:4px">成本結構趨勢 <small style="font-weight:400;color:var(--tx2)">近 12 個月，占營業收入淨額 %</small></div>${c1}</div>
+        <div><div style="font-weight:700;font-size:13px;margin-bottom:4px">營業收入淨額 vs 損益兩平營收 <small style="font-weight:400;color:var(--tx2)">藍色高過橘色＝那個月有賺</small></div>${c2}</div></div>
+        <p class="note" style="margin:6px 0 0">趨勢圖每個月依當月實際入帳計算（不加預估未入帳費用），滑鼠移到圖上可看數字。</p>`})()}
+    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:13px">指標說明：由來與涵義</summary>
+      <div class="tbl-wrap" style="margin-top:8px"><table class="lst"><tr><th style="width:120px">指標</th><th>由來／怎麼算</th><th>白話涵義</th><th>怎麼看</th></tr>
+      ${RATIO_HELP.map(([n,a,b2,c])=>`<tr><td><b>${n}</b></td><td style="white-space:normal">${a}</td><td style="white-space:normal">${b2}</td><td style="white-space:normal">${c}</td></tr>`).join("")}</table></div>
+      <p class="note">比率都以「營業收入淨額」（營業收入 − 優惠與折讓）為分母，優惠折讓率除外（分母是營業收入）。這些指標最有用的看法是和自己過去比：看趨勢圖哪一條線在往上走。</p></details></div>`;
   return {title,p,kpis,chk,pl,rat,cur,prev,ytd,miss,est};
 }
 let RRG=null;
