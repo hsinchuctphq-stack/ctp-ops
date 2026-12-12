@@ -79,6 +79,12 @@ button{cursor:pointer}
 .kpi.hl{background:var(--ink);border-color:var(--ink);color:#fff}
 .kpi.hl .k{color:#c9cbe4}
 .kpi.bad{background:var(--bad-bg);border-color:#f2c3c3}.kpi.bad .v{color:var(--bad)}
+.kpis.k3big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kpis.k3big .kpi{padding:16px 20px;border-width:2px}
+.kpis.k3big .k{font-size:15px;font-weight:700}
+.kpis.k3big .v{font-size:40px;line-height:1.15;margin-top:4px}
+.kpis.k3big .ks{font-size:13px;margin-top:4px}
+@media (max-width:700px){.kpis.k3big{grid-template-columns:1fr}.kpis.k3big .v{font-size:32px}}
 .kpi.good{background:var(--good-bg);border-color:#c5e3c7}.kpi.good .v{color:var(--good)}
 
 /* 欄位 */
@@ -786,6 +792,11 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
 .spy-dt td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left}
 .spy-dt .r{text-align:right;font-family:var(--f-num)}
 .spy-dt tr.ok td{color:var(--good)}
+.sup-line .sup-ok{margin-left:auto;display:flex;align-items:center;gap:6px;padding:4px 10px;border:2px solid var(--good,#2e7d32);border-radius:8px;cursor:pointer;color:var(--good,#2e7d32);font-size:13px;white-space:nowrap}
+.sup-line .sup-ok input{width:18px;height:18px;accent-color:var(--good,#2e7d32)}
+.sup-line.off .sup-ok{border-color:#d97706;color:#b45309;background:#fff7ed}
+.sup-line.off .sf.tot input{color:var(--ink-3,#999);text-decoration:line-through}
+.sup-pend{margin:2px 0 6px;padding:6px 10px;border-radius:8px;background:#fff7ed;color:#b45309;font-size:13px}
 .sup-line .sup-hint{grid-column:1/-1;font-size:11.5px;color:var(--ink-2);line-height:1.5}
 .sup-line .sup-hint b{font-family:var(--f-num)}
 .sup-line .sup-hint button{border:0;background:none;color:var(--early);padding:0 2px;font-size:11.5px;text-decoration:underline;cursor:pointer}
@@ -897,15 +908,11 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
       <button class="btn primary" type="button" id="d-print">列印 A4</button>
     </div>
 
-    <div class="kpis k8">
-      <div class="kpi"><div class="k">限時錦標賽流水</div><div class="v" id="k-gross-t">0</div><div class="ks" id="k-gross-t2"></div></div>
-      <div class="kpi"><div class="k" title="限時錦標賽發放獎金">限時錦標賽獎金</div><div class="v" id="k-prize-t">0</div><div class="ks" id="k-prize-t2"></div></div>
-      <div class="kpi"><div class="k" title="錦標賽（MTT）流水">MTT 錦標賽流水</div><div class="v" id="k-gross-m">0</div><div class="ks" id="k-gross-m2"></div></div>
-      <div class="kpi"><div class="k" title="錦標賽（MTT）發放獎金">MTT 錦標賽獎金</div><div class="v" id="k-prize-m">0</div><div class="ks" id="k-prize-m2"></div></div>
-      <div class="kpi"><div class="k">場次／人次</div><div class="v" id="k-sess">0</div></div>
-      <div class="kpi"><div class="k">應得金額</div><div class="v" id="k-due">0</div></div>
-      <div class="kpi hl"><div class="k">本日實得</div><div class="v" id="k-act">—</div></div>
-      <div class="kpi" id="k-err-box"><div class="k">錯帳金額</div><div class="v" id="k-err">—</div></div>
+    <!-- 2026-12-12 今日報表上方只留三個大數字：本日實得、應得金額（含大祕寶）、錯帳金額 -->
+    <div class="kpis k3big">
+      <div class="kpi hl"><div class="k">本日實得</div><div class="v" id="k-act">—</div><div class="ks" id="k-act2"></div></div>
+      <div class="kpi"><div class="k">應得金額 <small>含大祕寶</small></div><div class="v" id="k-due">0</div><div class="ks" id="k-due2"></div></div>
+      <div class="kpi" id="k-err-box"><div class="k">錯帳金額</div><div class="v" id="k-err">—</div><div class="ks" id="k-err2"></div></div>
     </div>
 
     <div class="day-grid">
@@ -1742,7 +1749,7 @@ function saveCfg(){if(VENUE!=="zb")return store.set("cfg",cfg);
 const todayISO=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 function blankDay(date){return {date,staff:{em:"",ec:"",lm:"",lc:""},sessions:[],
   daily:[{item:"",amt:""}],meal:[{item:"",shift:"早",amt:""}],ref:[{who:"",shift:"早",amt:""}],petty:[{who:"",amt:""}],
-  support:[{who:"",shift:"晚",hours:"",rate:"",travel:"",amt:""}],oth:[{item:"",amt:""}],play:[{who:"",sess:"",pl:""}],errs:[],mem:[],actual:"",join:"",errNote:"",note:"",updatedAt:0}}
+  support:[{who:"",shift:"晚",hours:"",rate:"",travel:"",amt:"",ok:false}],oth:[{item:"",amt:""}],play:[{who:"",sess:"",pl:""}],errs:[],mem:[],actual:"",join:"",errNote:"",note:"",updatedAt:0}}
 const loadDay=date=>Object.assign(blankDay(date),store.get("day:"+date)||{});
 const hasContent=d=>(d.mem||[]).some(r=>(r.mid||"").trim())||["daily","support","meal","ref","petty","oth"].some(k=>(d[k]||[]).some(r=>num(r.amt)||String(r.who||r.item||"").trim()))||(d.play||[]).some(r=>num(r.pl))||d.sessions.length||String(d.actual??"").trim()!==""||d.note||d.errNote||(d.errs||[]).some(r=>num(r.amt)||(r.note||"").trim());
 const ERR_LIST_FROM="2026-12-01";   // 錯帳改由明細合計加減的起始日
@@ -1793,9 +1800,10 @@ function compute(d){
     return c;
   });
   const sum=a=>a.reduce((x,r)=>x+num(r.amt),0);
-  const E={daily:sum(d.daily),meal:sum(d.meal),ref:sum(d.ref),petty:sum(d.petty),support:sum(d.support||[]),oth:sum(d.oth||[])};E.total=E.daily+E.meal+E.ref+E.support;   // 補充零用金不是支出（從金庫拿錢上來，現金增加）
+  const E={daily:sum(d.daily),meal:sum(d.meal),ref:sum(d.ref),petty:sum(d.petty),support:sum((d.support||[]).filter(supOn)),oth:sum(d.oth||[])};
+  E.supPend=(d.support||[]).filter(r=>!supOn(r)&&num(r.amt));E.supPendAmt=sum(E.supPend);E.total=E.daily+E.meal+E.ref+E.support;   // 補充零用金不是支出（從金庫拿錢上來，現金增加）
   d.meal.forEach(r=>{if(A[r.shift])A[r.shift].meal+=num(r.amt)});
-  (d.support||[]).forEach(r=>{if(A[r.shift])A[r.shift].support+=num(r.amt)});
+  (d.support||[]).forEach(r=>{if(supOn(r)&&A[r.shift])A[r.shift].support+=num(r.amt)});
   d.ref.forEach(r=>{if(A[r.shift])A[r.shift].disc+=num(r.amt)});
   const due=T.rem-E.total+E.petty+num(d.join);   // 應得金額含入會費
   const pl=d.play.reduce((x,r)=>x+num(r.pl),0);
@@ -1891,7 +1899,8 @@ function fillSupportList(){
   const el=document.getElementById("dl-support");if(el)el.innerHTML=[...set].map(n=>`<option value="${esc(n)}">`).join("")}
 /* 限時餐點：場次從今天的限時場次點選（可複選，存成 item「11#1、11#2」）；金額可輸入算式（新增欄位 expr＝原始算式，amt＝合計） */
 const mealLab=s=>`${+(num(s.buy)/1000).toFixed(1)}${String(s.no||"").trim()}`;
-function mealSess(){const seen=new Set();return D.sessions.filter(s=>!isMTT(s.type)&&num(s.buy)).map(s=>({lab:mealLab(s),shift:s.shift})).filter(x=>!seen.has(x.lab)&&seen.add(x.lab))}
+const MEAL_MIN=11000;   // 2026-12-12 限時餐點只列 11,000 以上級別的場次
+function mealSess(){const seen=new Set();return D.sessions.filter(s=>!isMTT(s.type)&&num(s.buy)>=MEAL_MIN).map(s=>({lab:mealLab(s),shift:s.shift})).filter(x=>!seen.has(x.lab)&&seen.add(x.lab))}
 const mealPicked=r=>String(r.item||"").split(/[、,，\s]+/).map(x=>x.trim()).filter(Boolean);
 function mealChips(r,i){const S=mealSess(),P=mealPicked(r),labs=S.map(x=>x.lab);
   return S.map(x=>`<button type="button" class="${P.includes(x.lab)?"on":""}" data-mealss="${i}|${esc(x.lab)}">${esc(x.lab)}</button>`).join("")+P.filter(x=>!labs.includes(x)).map(x=>`<button type="button" class="on" data-mealss="${i}|${esc(x)}" title="今天沒有這個場次，點一下移除">${esc(x)} <span class="ms-e">×</span></button>`).join("")}
@@ -1900,25 +1909,25 @@ function mealExpr(v){const t=String(v||"").replace(/[，,]/g,"").replace(/[＋]/
 const mealSumTxt=r=>{if(!r.expr)return "";const E=mealExpr(r.expr);return E.n>1?`${E.ns.map((x,j)=>(j?(x<0?" − ":" ＋ "):"")+fmt(j?Math.abs(x):x)).join("")} ＝ <b>${fmt(E.sum)}</b>`:""};
 function mealSync(){if(!mealSess().length)return;(D.meal||[]).forEach((r,i)=>{const el=document.querySelector(`[data-mealchips="${i}"]`);if(!el)return;const h=mealChips(r,i);if(el.innerHTML!==h)el.innerHTML=h})}
 function renderLines(){fillSupportList();
-  const grp=(key,title,cols,label)=>`<div class="grp"><div class="grp-h"><span>${title}</span><b id="sum-${key}">0</b></div>
+  const grp=(key,title,cols,label)=>`<div class="grp"><div class="grp-h"><span>${title}</span><b id="sum-${key}">0</b></div>${key==="meal"?`<p class="note" style="margin:0 0 6px;color:#b45309;font-weight:600">※ 要先在上方新增限時場次（11,000 以上級別），才能選擇級別</p>`:""}
     ${D[key].map((r,i)=>`<div class="line ${cols.includes("shift")?(key==="meal"?"w-shift3":"w-shift"):""}${key==="meal"&&mealSess().length?" meal-line":""}">
       ${key==="meal"&&mealSess().length?`<div class="meal-ss" data-mealchips="${i}">${mealChips(r,i)}</div>`:cols[0]==="who"&&key!=="support"?personSel(`${key}.${i}.who`,r.who,label):txtIn(`${key}.${i}.${cols[0]}`,r[cols[0]],label,key==="support"?'list="dl-support"':"")}
       ${cols.includes("shift")?(key==="meal"?segS:seg)(`${key}.${i}.shift`,r.shift):""}
       ${key==="meal"?`<input class="in n ex" data-k="meal.${i}.amt" data-ex="1" value="${esc(r.expr||show(r.amt))}" inputmode="text" placeholder="可輸入 125+315" title="可直接輸入算式，例如 125+315+629">`:numIn(`${key}.${i}.amt`,r.amt,"金額")}
       <button type="button" class="icon-x" data-delline="${key}.${i}" aria-label="刪除">×</button>${key==="meal"?`<div class="meal-sum" data-mealsum="${i}">${mealSumTxt(r)}</div>`:""}</div>`).join("")}
-    <button type="button" class="btn sm add" data-addline="${key}">＋ 新增</button>${key==="meal"?`<p class="note" style="margin:4px 0 0">點選今天的限時場次（可複選，班別自動帶入）；金額可直接輸入算式，例如 125+315+629，或用空格分隔 125 315 629。</p>`:""}</div>`;
-  const supGrp=`<div class="grp"><div class="grp-h"><span>人力支援（人事成本）</span><b id="sum-support">0</b></div><div id="bk-day"></div>
-    ${D.support.map((r,i)=>`<div class="sup-line">
+    <button type="button" class="btn sm add" data-addline="${key}">＋ 新增</button>${key==="meal"?`<p class="note" style="margin:4px 0 0">點選今天的限時場次（只列 11,000 以上級別，可複選，班別自動帶入）；金額可直接輸入算式，例如 125+315+629，或用空格分隔 125 315 629。</p>`:""}</div>`;
+  const supGrp=`<div class="grp"><div class="grp-h"><span>人力支援（人事成本）</span><b id="sum-support">0</b></div><div id="sup-pend" class="sup-pend"></div><div id="bk-day"></div>
+    ${D.support.map((r,i)=>`<div class="sup-line${supOn(r)?"":" off"}" data-supline="${i}">
       <label class="sf sup-who"><span>① 支援人員</span>${supSel(i,r.who)}</label>
       <label class="sf"><span>② 時數</span><input class="in n dec" data-k="support.${i}.hours" value="${esc(r.hours??"")}" inputmode="decimal" placeholder="小時"></label>
       <label class="sf"><span>③ 車馬費</span><input class="in n" data-k="support.${i}.travel" value="${esc(show(r.travel))}" inputmode="numeric" placeholder="無"></label>
       <label class="sf tot"><span>④ 支付金額</span><input class="in n" data-k="support.${i}.amt" value="${esc(show(r.amt))}" inputmode="numeric" placeholder="自動帶入"></label>
-      <div class="sf sup-sh"><span>班別</span>${segS(`support.${i}.shift`,r.shift)}</div>
+      <div class="sf sup-sh"><span>班別</span>${segS(`support.${i}.shift`,r.shift)}<label class="sup-ok"><input type="checkbox" data-supok="${i}"${supOn(r)?" checked":""}> <b>確定扣款</b></label></div>
       <button type="button" class="icon-x" data-delline="support.${i}" aria-label="刪除">×</button>
       <div class="sup-hint" data-suphint="${i}"></div>
     </div>`).join("")}
     <button type="button" class="btn sm add" data-addline="support">＋ 新增支援人員</button> <button type="button" class="btn sm" data-findsup="1">找可支援人員</button>
-    <p class="note" style="margin:4px 0 0">選人後填時數，支付金額會依「員工名冊」頁的時薪自動帶入（時數 × 時薪 ＋ 車馬費）。車馬費會先帶員工名冊設定的金額，這次有、沒有或不同都可以直接改；實際付多少也可以直接改。</p></div>`;
+    <p class="note" style="margin:4px 0 0"><b>勾「確定扣款」才會從支出、本日實得扣除</b>；沒勾的先列著（灰色），方便即時核對金額。選人後填時數，支付金額會依「員工名冊」頁的時薪自動帶入（時數 × 時薪 ＋ 車馬費）。車馬費會先帶員工名冊設定的金額，這次有、沒有或不同都可以直接改；實際付多少也可以直接改。</p></div>`;
   $("sup-box").innerHTML=supGrp;
   $("exp").innerHTML=grp("daily","日常支出",["item"],"項目")+grp("meal","限時餐點",["item","shift"],"場次，如 11#1")+grp("ref","舊帶新紅包",["who","shift"],"負責人")+grp("petty","補充零用金（從金庫拿上來，現金＋）",["who"],"負責人")+grp("oth","其他收入／回帳（現金＋）",["item"],"項目，如 竹北獎池回款");
   if(!Array.isArray(D.mem))D.mem=[];
@@ -1967,6 +1976,8 @@ function refresh(){
     if(pk)pk.innerHTML=`<span>應發放獎金總額 <b>${fmt(c.prize)}</b></span><span>＝ 現金 ${fmt(c.pc)}${c.pcSet?"":"（自動）"} ＋ 票券 ${fmt(c.tkv)} ＋ 獎盃 ${fmt(c.tro)}</span>`+(c.pdiff?`<span class="s-warn">${c.pdiff>0?"多發":"少發"} ${fmt(Math.abs(c.pdiff))}，三項合計要等於應發放獎金總額</span>`:(c.pcSet||c.tkv||c.tro?`<span class="ok">✓ 金額相符</span>`:""))});
   $("sess-total").innerHTML=D.sessions.length?`<span>現金<b>${fmt(R.T.cash)}</b></span><span>發放獎金<b>${fmt(R.T.prize)}</b></span>${R.T.sup?`<span>營收補入<b style="color:var(--bad)">${fmt(R.T.sup)}</b></span>`:""}<span>剩餘現金<b>${fmt(R.T.rem)}</b></span><span>報表金額<b>${fmt(R.T.rep)}</b></span>`:"";
   ["daily","support","meal","ref","petty","oth"].forEach(k=>{const el=$("sum-"+k);if(el)el.textContent=fmt(R.E[k])});
+  {const sp=$("sup-pend");if(sp){const n=R.E.supPend.length;sp.hidden=!n;sp.innerHTML=n?`⚠ 還有 <b>${n}</b> 筆未確定扣款，共 <b>${fmt(R.E.supPendAmt)}</b>（尚未從支出扣除）`:""}
+   document.querySelectorAll("[data-supline]").forEach(el=>{const r=D.support[+el.dataset.supline];if(r)el.classList.toggle("off",!supOn(r))})}
   $("exp-total").textContent=fmt(R.E.total);$("pl-total").textContent=fmt(R.pl);
   $("c-rem").textContent=fmt(R.T.rem);$("c-exp").textContent=fmt(R.E.total);$("c-due").textContent=fmt(R.due);
   $("c-pl").textContent=fmt(R.pl);$("c-should").textContent=fmt(R.should);
@@ -1988,10 +1999,9 @@ function refresh(){
      (R.hasCount?(left?`<span class="bad">尚未說明 <b>${fmt(left)}</b></span>`:(R.err?`<span class="ok">✓ 已全部說明</span>`:`<span class="ok">✓ 無錯帳</span>`)):"");}
   $("c-err-row").className=R.hasCount?(R.err===0?"good":"bad"):"";$("c-err-row").hidden=!oldM;
   $("c-jp").textContent=fmt(R.jpFee);$("c-jp-note").textContent=`${R.T.jpSess} 場 × ${fmt(cfg.jpPer)}`;$("c-total").textContent=fmt(R.total);
-  $("k-gross-t").textContent=fmt(R.T.grossT);$("k-gross-m").textContent=fmt(R.T.grossM);
-  $("k-gross-t2").textContent=`${R.T.sessT} 場・${fmt(R.T.headsT)} 人次`;$("k-gross-m2").textContent=`${R.T.sessM} 場・${fmt(R.T.headsM)} 人次`;$("k-prize-t").textContent=fmt(R.T.prizeT);$("k-prize-m").textContent=fmt(R.T.prizeM);
-  $("k-prize-t2").textContent=R.T.supT?`含營收補入 ${fmt(R.T.supT)}`:"";$("k-prize-m2").textContent=R.T.supM?`含營收補入 ${fmt(R.T.supM)}`:"";$("k-sess").textContent=`${R.T.sess} / ${fmt(R.T.heads)}`;
-  $("k-due").textContent=fmt(R.due);$("k-act").textContent=fmt(R.should);$("k-err").textContent=R.hasCount?fmt(R.err):oldM?"—":"0";
+  const jpF=num(R.jpFee);$("k-act").textContent=fmt(R.should);$("k-act2").textContent=`${R.T.sess} 場・${fmt(R.T.heads)} 人次`;
+  $("k-due").textContent=fmt(R.due+jpF);$("k-due2").textContent=`應得 ${fmt(R.due)} ＋ 大祕寶 ${fmt(jpF)}`;
+  $("k-err").textContent=R.hasCount?fmt(R.err):oldM?"—":"0";$("k-err2").textContent=R.hasCount?(R.err>0?"多收":R.err<0?"少收":"沒有錯帳"):oldM?"尚未點收":"沒有錯帳";
   $("k-err-box").className="kpi"+(R.hasCount?(R.err===0?" good":" bad"):oldM?"":" good");
   const names=["大眾場次 1,200–3,400","中階場次 6,600–11,000","高額 22k–33k","豪客 54k+"];
   const hx=R.A.跨.t.some(x=>x)||["fee","disc","tk","meal","support"].some(k=>R.A.跨[k]);const SH=hx?["早","跨","晚"]:["早","晚"];
@@ -2048,7 +2058,11 @@ day.addEventListener("click",e=>{
   if(t.dataset.addline){const k=t.dataset.addline;D[k].push(newLine(k));renderLines();refresh();const ins=day.querySelectorAll(`[data-k^="${k}.${D[k].length-1}."]`);ins[0]&&ins[0].focus();return}
   if(t.dataset.delline){const [k,i]=t.dataset.delline.split(".");D[k].splice(+i,1);if(!D[k].length&&k!=="errs"&&k!=="mem")D[k].push(newLine(k));renderLines();refresh();save();return}
 });
-const newLine=k=>({mem:{id:uid(),mid:"",fee:true,ticket:true,note:""},errs:{id:uid(),shift:"晚",sess:"",who:"",type:"",amt:"",note:""},oth:{item:"",amt:""},support:{who:"",shift:"晚",hours:"",rate:"",travel:"",amt:""},daily:{item:"",amt:""},meal:{item:"",shift:"早",amt:""},ref:{who:"",shift:"早",amt:""},petty:{who:"",amt:""},play:{who:"",sess:"",pl:""}}[k]);
+/* 2026-12-12 人力支援「確定扣款」：r.ok===false＝還沒確定，不算進支出／實得／損益；勾選後才扣。舊資料沒有 ok 欄位＝已扣（過去日報數字不變）；新增的列預設未勾 */
+function supOn(r){return r.ok!==false}
+document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||t.dataset.supok==null||typeof D==="undefined")return;const r=D.support[+t.dataset.supok];if(!r)return;
+  r.ok=t.checked;refresh();save();toast(t.checked?`已確定扣款：${r.who||"支援人員"} ${fmt(num(r.amt))}`:`已取消扣款：${r.who||"支援人員"}（不計入支出）`)});
+const newLine=k=>({mem:{id:uid(),mid:"",fee:true,ticket:true,note:""},errs:{id:uid(),shift:"晚",sess:"",who:"",type:"",amt:"",note:""},oth:{item:"",amt:""},support:{who:"",shift:"晚",hours:"",rate:"",travel:"",amt:"",ok:false},daily:{item:"",amt:""},meal:{item:"",shift:"早",amt:""},ref:{who:"",shift:"早",amt:""},petty:{who:"",amt:""},play:{who:"",sess:"",pl:""}}[k]);
 function defaultBuy(type,except){
   const same=D.sessions.filter(s=>s!==except&&s.type===type&&s.buy);if(same.length)return same[same.length-1].buy;
   if(isMTT(type)){const o=D.sessions.filter(s=>s!==except&&isMTT(s.type)&&s.buy);if(o.length)return o[o.length-1].buy}
@@ -2101,7 +2115,7 @@ function printHTML(d){
   const exp=`<table class="lg">
     <tr class="gh"><td>日常支出</td><td></td><td class="v">${fmt(R.E.daily)}</td></tr>${lines(d.daily,r=>`<tr><td>${esc(r.item)}</td><td></td><td class="v">${fmt(num(r.amt))}</td></tr>`)}
     <tr class="gh"><td>限時餐點</td><td></td><td class="v">${fmt(R.E.meal)}</td></tr>${lines(d.meal,r=>`<tr><td>${esc(r.item)}</td><td>${r.shift}</td><td class="v">${fmt(num(r.amt))}</td></tr>`)}
-    <tr class="gh"><td>人力支援</td><td></td><td class="v">${fmt(R.E.support)}</td></tr>${lines(d.support||[],r=>`<tr><td>${esc(r.who)}</td><td>${r.shift}</td><td class="v">${fmt(num(r.amt))}</td></tr>`)}
+    <tr class="gh"><td>人力支援</td><td></td><td class="v">${fmt(R.E.support)}</td></tr>${lines(d.support||[],r=>`<tr><td>${esc(r.who)}${supOn(r)?"":"（未確定扣款，不計）"}</td><td>${r.shift}</td><td class="v">${supOn(r)?fmt(num(r.amt)):`<s>${fmt(num(r.amt))}</s>`}</td></tr>`)}
     <tr class="gh"><td>舊帶新紅包</td><td></td><td class="v">${fmt(R.E.ref)}</td></tr>${lines(d.ref,r=>`<tr><td>${esc(r.who)}</td><td>${r.shift}</td><td class="v">${fmt(num(r.amt))}</td></tr>`)}
     <tr class="gh"><td>補充零用金（＋）</td><td></td><td class="v">${fmt(R.E.petty)}</td></tr>${lines(d.petty,r=>`<tr><td>${esc(r.who)}</td><td></td><td class="v">${fmt(num(r.amt))}</td></tr>`)}
     ${R.E.oth?`<tr class="gh"><td>其他收入／回帳（＋）</td><td></td><td class="v">${fmt(R.E.oth)}</td></tr>${lines(d.oth||[],r=>`<tr><td>${esc(r.item)}</td><td></td><td class="v">${fmt(num(r.amt))}</td></tr>`)}`:""}
@@ -2744,7 +2758,7 @@ function bkCheck(b,hours){if(!b||String(hours??"").trim()==="")return "";const h
   if(b.fixed&&h!==num(b.min))return `預約為固定 ${b.min} 小時（不加），這裡填 ${h} 小時`;
   if(b.min!==""&&b.min!=null&&h<num(b.min))return `預約保底 ${b.min} 小時，這裡只填 ${h} 小時`;
   if(b.max&&h>num(b.max))return `預約上限 ${b.max} 小時，這裡填了 ${h} 小時`;return ""}
-function bkRow(b){const p=supFind(b.who);return {who:b.who,shift:bkShift(b),hours:b.min===""||b.min==null?"":num(b.min),rate:p&&p.rate!==""&&p.rate!=null?num(p.rate):"",travel:num(b.travel)+num(b.lodge)||"",amt:"",autoFrom:p?p.name:"",bk:b.id}}
+function bkRow(b){const p=supFind(b.who);return {who:b.who,shift:bkShift(b),hours:b.min===""||b.min==null?"":num(b.min),rate:p&&p.rate!==""&&p.rate!=null?num(p.rate):"",travel:num(b.travel)+num(b.lodge)||"",amt:"",autoFrom:p?p.name:"",bk:b.id,ok:false}}
 // 進入日報時，當天預約自動加入人力支援（記在 d.bkIn，之後刪掉的列不會再自動加回，可從上方提示重新帶入）
 function bkAuto(d){const done=d.bkIn||[],add=bkMissing(d).filter(b=>!done.includes(b.id));if(!add.length)return false;if(!Array.isArray(d.support))d.support=[];
   add.forEach(b=>{const row=bkRow(b),i=d.support.findIndex(r=>!(r.who||"").trim()&&!num(r.amt)&&!supHas(r));if(i>=0)d.support[i]=row;else d.support.push(row)});
@@ -2779,7 +2793,7 @@ $("spy-bk").addEventListener("click",e=>{const t=e.target;
 
 let spScope="month";
 function supRows(){const out=[];store.days().forEach(x=>{const d=store.get("day:"+x);if(!d||!Array.isArray(d.support))return;
-  d.support.forEach(r=>{const who=(r.who||"").trim();if(!who&&!num(r.amt))return;out.push({date:x,who:who||"（未填姓名）",shift:r.shift||"",hours:String(r.hours??"").trim()===""?null:num(r.hours),rate:String(r.rate??"").trim()===""?null:num(r.rate),travel:num(r.travel),amt:num(r.amt)})})});
+  d.support.forEach(r=>{const who=(r.who||"").trim();if(!who&&!num(r.amt))return;if(!supOn(r))return;out.push({date:x,who:who||"（未填姓名）",shift:r.shift||"",hours:String(r.hours??"").trim()===""?null:num(r.hours),rate:String(r.rate??"").trim()===""?null:num(r.rate),travel:num(r.travel),amt:num(r.amt)})})});
   return out.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0)}
 function renderSup(){
   document.querySelectorAll("#sp-scope button").forEach(b=>b.className=b.dataset.v===spScope?"on o":"");
@@ -3391,7 +3405,7 @@ function renderFind(){
 function scAddSupport(pid){const p=cfg.people.find(x=>x.id===pid);if(!p)return;const date=$("sc-date").value||todayISO();flush();
   const d=date===D.date?D:loadDay(date);if(!Array.isArray(d.support))d.support=[];
   if(d.support.some(r=>(r.who||"").trim().toLowerCase()===p.name.trim().toLowerCase())){toast(`${p.name} 已在 ${date.slice(5).replace("-","/")} 的日報支援裡`);return}
-  const row={who:p.name,shift:scShift,hours:"",rate:p.rate===""?"":num(p.rate),travel:p.travel===""?"":num(p.travel),amt:"",autoFrom:p.name};
+  const row={who:p.name,shift:scShift,hours:"",rate:p.rate===""?"":num(p.rate),travel:p.travel===""?"":num(p.travel),amt:"",autoFrom:p.name,ok:false};
   const i=d.support.findIndex(r=>!(r.who||"").trim()&&!num(r.amt)&&!supHas(r));if(i>=0)d.support[i]=row;else d.support.push(row);
   d.updatedAt=Date.now();store.set("day:"+date,d);SUPN=null;renderFind();
   toast(`已把 ${p.name} 加入 ${date.slice(5).replace("-","/")} 日報的人力支援（${scShift}班），上完班再到日報填時數`)}
@@ -4050,7 +4064,7 @@ const opNetFee=G=>G.fee-G.disc-G.act-G.pr;
 function opsMonth(m){if(OPSC.v!==DATAV)OPSC={v:DATAV,m:{}};if(OPSC.m[m])return OPSC.m[m];
   const A={days:0,T:opMk(),M:opMk(),wk:{},wkDays:{},lvT:{},evM:{},supAmt:0,supHours:0,supN:0,join:0};
   store.days().forEach(x=>{if(!x.startsWith(m))return;const d=loadDay(x),R=compute(d);
-    A.supAmt+=R.E.support;(d.support||[]).forEach(r=>{if(num(r.amt)||String(r.who||"").trim()){A.supN++;A.supHours+=num(r.hours)}});A.join+=num(d.join);A.T.meal+=R.E.meal;
+    A.supAmt+=R.E.support;(d.support||[]).filter(supOn).forEach(r=>{if(num(r.amt)||String(r.who||"").trim()){A.supN++;A.supHours+=num(r.hours)}});A.join+=num(d.join);A.T.meal+=R.E.meal;
     if(!R.T.sess)return;A.days++;const wd=new Date(x+"T00:00:00").getDay();A.wkDays[wd]=(A.wkDays[wd]||0)+1;
     d.sessions.forEach((s,i)=>{if(num(s.n)<=0)return;const c=R.rows[i],mtt=isMTT(s.type),G=mtt?A.M:A.T,n=num(s.n);
       const one={sess:1,heads:n,ne:c.ne,np:c.np,gross:c.g,fee:c.fee,disc:num(s.disc),act:num(s.act),pr:num(s.pr),hhjp:mtt?0:num(s.jp),sup:c.sup,round:c.round,prize:c.prize,guarN:hasGuar(s.type)?1:0,supN:hasGuar(s.type)&&c.sup>0?1:0,gtd:hasGuar(s.type)?num(s.gtd):0};
@@ -4915,7 +4929,7 @@ function derive(){
     mk(date,src,"out","直接營運成本","未過保底支付額","保底補足／MTT 進位",s.reward);
     mk(date,src,"in","直接營運成本","獎盃（獎池支付）","MTT 獎盃由獎池補上",s.tro);
     mk(date,src,"out","直接營運成本","玩家餐點","限時餐點",R.E.meal);
-    (d.support||[]).forEach((r,i)=>mk(date,src,"out","直接營運成本","非常態人事",`人力支援 ${r.who||""}${r.shift?"（"+r.shift+"班）":""}`+((d.support||[]).length>1?` #${i+1}`:""),num(r.amt)));
+    (d.support||[]).filter(supOn).forEach((r,i)=>mk(date,src,"out","直接營運成本","非常態人事",`人力支援 ${r.who||""}${r.shift?"（"+r.shift+"班）":""}`+((d.support||[]).length>1?` #${i+1}`:""),num(r.amt)));
     d.daily.forEach((r,i)=>mk(date,src,"out","直接營運成本","其他直接成本",(r.item||"日常支出")+(d.daily.length>1?` #${i+1}`:""),num(r.amt)));
     mk(date,src,"in","業外收入／支出","貼咖盈虧","貼咖盈虧",R.pl);
     (d.oth||[]).forEach((r,i)=>mk(date,src,"in","業外收入／支出","業外收入",(r.item||"其他收入／回帳")+((d.oth||[]).length>1?` #${i+1}`:""),num(r.amt)));
@@ -6636,7 +6650,7 @@ function shOps(k,v){
       return [date,wdOf(date),i+1,s.shift||"",TY[s.type]||s.type,num(s.buy),s.no||"",isMTT(s.type)?(s.name||""):(s.fmt||""),num(s.n),isMTT(s.type)?num(s.np):"",num(s.tables)||"",num(s.gtd)||"",num(s.pr),num(s.act),num(s.disc),num(s.jp),num(s.pool),c.jp?"是":"",c.cash,c.prize,c.sup,c.rem,isMTT(s.type)?c.pc:"",isMTT(s.type)?c.tkv:"",isMTT(s.type)?c.tro:""]}).filter(Boolean);
     const mems=(d.mem||[]).filter(r=>(r.mid||"").trim()).map(r=>[date,wdOf(date),r.mid.trim(),r.fee?"是":"否",r.ticket?"是":"否",r.note||""]);
     return [{op:"upsert",sheet:"日報",header:SH_DAY_H,key:date,row:day},{op:"replace",sheet:"場次",header:SH_SESS_H,key:date,rows:sess},{op:"replace",sheet:"新會員",header:SH_MEM_H,key:date,rows:mems},
-      {op:"replace",sheet:"支援人員",header:SH_SUP_H,key:date,rows:(d.support||[]).filter(r=>(r.who||"").trim()||num(r.amt)).map(r=>[date,wdOf(date),r.who||"",r.shift||"",r.hours??"",r.rate??"",r.travel??"",num(r.amt)])}]}
+      {op:"replace",sheet:"支援人員",header:SH_SUP_H,key:date,rows:(d.support||[]).filter(r=>supOn(r)&&((r.who||"").trim()||num(r.amt))).map(r=>[date,wdOf(date),r.who||"",r.shift||"",r.hours??"",r.rate??"",r.travel??"",num(r.amt)])}]}
   if(k==="vault"){const {list}=vaultCalc();
     return [{op:"rewrite",sheet:"零用金庫",header:SH_VAULT_H,rows:list.map(e=>[e.date,e.time||"",e.auto?"取出（日報）":e.reset?"盤點（重置）":(VK[e.kind]||e.kind),e.cat||"",e.desc||"",e.kind==="out"?-num(e.amt):num(e.amt),e.req||"",e.hand||"",e.after,e.reset&&e.adj?`0（重置調整 ${e.adj}）`:(e.diff??""),authPlain(e)])}]}
   if(k==="credit"){
