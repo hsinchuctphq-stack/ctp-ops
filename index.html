@@ -863,6 +863,7 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
       <button class="tab" role="tab" data-view="mem" aria-selected="false">新會員</button>
       <button class="tab" role="tab" data-view="sched" aria-selected="false">班表／找支援</button>
       <button class="tab" role="tab" data-view="jp" aria-selected="false">大祕寶</button>
+      <button class="tab" role="tab" data-view="proj" aria-selected="false">活動專案</button>
       <span class="tab-group" style="display:flex;align-items:center;gap:6px">財務管理<button type="button" id="fin-lockbtn" hidden style="margin-left:auto;font-size:11px;padding:1px 8px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;cursor:pointer;opacity:.85">🔒 鎖定</button></span>
       <button class="tab" role="tab" data-view="fin" aria-selected="false">財務總覽</button>
       <button class="tab" role="tab" data-view="ops" aria-selected="false">營運分析</button>
@@ -871,7 +872,6 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
       <button class="tab" role="tab" data-view="cfs" aria-selected="false">現金流量表</button>
       <button class="tab" role="tab" data-view="tx" aria-selected="false">交易資料</button>
       <button class="tab" role="tab" data-view="events" aria-selected="false">賽事財務</button>
-      <button class="tab" role="tab" data-view="proj" aria-selected="false">活動專案</button>
       <button class="tab" role="tab" data-view="month" aria-selected="false">月營收統計</button>
       <button class="tab" role="tab" data-view="yrep" aria-selected="false">年報貼上資料</button>
       <span class="tab-group">系統</span>
@@ -1709,7 +1709,7 @@ const physK=k=>scopeOf(k)==="shared"?k:VP+k;
 /* 帳號權限（登入後由雲端 workspace 文件的 acl 算出，存一份在這台電腦，下次開啟先用）：zk／zb＝竹科／竹北，fin＝財務報表，cashV／cashE＝現金帳觀看／輸入 */
 const PERM_NONE={zk:false,zb:false,fin:false,cashV:false,cashE:false,owner:false,name:""};
 let PERM=(()=>{try{const p=JSON.parse(localStorage.getItem("ctp-hs~perm")||"null");if(p)return Object.assign({},PERM_NONE,p)}catch(e){}return Object.assign({},PERM_NONE,{zk:true})})();
-const FINV=["fin","ops","mpl","year","bs","tx","events","proj","month","yrep"];   // 需要「財務報表」權限的頁面（財務管理選單，現金流量表另計）
+const FINV=["fin","ops","mpl","year","bs","tx","events","month","yrep"];   // 2026-12-12 活動專案移到櫃台作業，不需財務權限、不用密碼   // 需要「財務報表」權限的頁面（財務管理選單，現金流量表另計）
 const viewOK=v=>FINV.includes(v)?!!PERM.fin:v==="cfs"||v==="funds"?!!(PERM.fin||PERM.cashV||PERM.cashE):true;
 
 /* ================= 儲存 ================= */
