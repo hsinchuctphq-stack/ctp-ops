@@ -5452,16 +5452,18 @@ function syncNog(){if(!(PERM.cashV||PERM.cashE))return;let ch=false;
     else if(XF[i].date!==c.date||num(XF[i].amt)!==amt||XF[i].to!==to){XF[i].date=c.date;XF[i].amt=amt;XF[i].to=to;ch=true}});
   if(ch){saveXF();CACHE=null}}
 syncNog();
-/* 2026-12-12 現金流水帳「固定費用」支出也進損益表：每筆在交易資料 fin:tx 自動有一筆 {id:"cfx-"+現金id, l1/l2 依 VAULT_MAP, period＝歸屬月份(cash[].perM，預設同零用金庫規則：電費上個月、其他當月), pay:"現金", paydate:付款日, cashId}。
+/* 2026-12-12 現金流水帳現金支出（常態人事薪資另走 sal-，其餘全部；固定費用可選歸屬月份，其他依付款月）也進損益表：每筆在交易資料 fin:tx 自動有一筆 {id:"cfx-"+現金id, l1/l2 依 VAULT_MAP, period＝歸屬月份(cash[].perM，預設同零用金庫規則：電費上個月、其他當月), pay:"現金", paydate:付款日, cashId}。
    只在有「財務報表」＋現金帳權限的人的電腦上建立／更新（沒有財務權限的人登記的，等有權限的人打開現金流量表就會補上）；刪除現金紀錄時一併刪除（需要財務權限）。
    改歸屬月份請在現金流水帳改（交易資料直接改會被同步蓋回）。 */
 const cashFixPer=c=>c.perM||vPerDef(c.cat,c.date);
 function syncCashFix(){if(!PERM.fin||!(PERM.cashV||PERM.cashE))return false;let ch=false;
-  CASH.filter(c=>c.kind==="out"&&isFixCat(c.cat)).forEach(c=>{const id="cfx-"+c.id,m=VAULT_MAP[c.cat]||["固定營業費用","水電（未分）"],per=cashFixPer(c),
-    want={date:c.date,branch:cfg.homeBranch,dir:"out",l1:m[0],l2:m[1],item:(String(c.cat).split("｜")[1]||c.cat)+(c.desc?"："+c.desc:""),amt:num(c.amt),pay:"現金",paydate:c.date,period:per,
+  CASH.filter(c=>c.kind==="out"&&c.cat!==SAL_CAT&&!c.salM).forEach(c=>{const id="cfx-"+c.id,m=VAULT_MAP[c.cat]||(isFixCat(c.cat)?["固定營業費用","水電（未分）"]:["其他營運費用","其他雜支"]),per=isFixCat(c.cat)?cashFixPer(c):c.date.slice(0,7),
+    want={date:c.date,branch:cfg.homeBranch,dir:"out",l1:m[0],l2:m[1],item:(String(c.cat||"其他現金支出").split("｜").pop())+(c.desc?"："+c.desc:""),amt:num(c.amt),pay:"現金",paydate:c.date,period:per,
       note:`現金流水帳：${c.cat}${c.by?"（"+c.by+" 登記）":""}${c.note?"；"+c.note:""}`,cashId:c.id},t=TXm.find(x=>x.id===id);
     if(!t){TXm.push(Object.assign({id,createdAt:Date.now()},want));ch=true}
     else if(["date","l1","l2","item","amt","period","paydate","note"].some(k=>t[k]!==want[k])){Object.assign(t,want);ch=true}});
+  const ids=new Set(CASH.filter(c=>c.kind==="out"&&c.cat!==SAL_CAT&&!c.salM).map(c=>"cfx-"+c.id)),cids=new Set(CASH.map(c=>c.id)),n=TXm.length;
+  TXm=TXm.filter(t=>!String(t.id).startsWith("cfx-")||ids.has(t.id)||!cids.has(t.cashId));if(TXm.length!==n)ch=true;   // 現金紀錄還在但不再是支出（理論上不會）才移除；刪除由刪除鍵處理
   if(ch){saveTXm();CACHE=null}return ch}
 syncCashFix();
 const CASHKN={out:"現金支出",in:"其他收入",draw:"NO哥取款",count:"盤點",start:"起始金額"};
@@ -5522,7 +5524,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO(),ed=c
       <label class="f"><span>金額</span><input class="in n" id="cl-amt" inputmode="numeric"></label>
       <label class="f"><span>備註</span><input class="in" id="cl-note"></label>`}
     <button class="btn primary" type="button" id="cl-add">新增</button></div>
-    <p class="note" id="cl-hint" style="margin:4px 0 0">${{out:CLCAT===SAL_CAT?SAL_HINT:"零用金庫的請款會自動列入（核對紙本後再勾「核銷」才扣帳上現金）；這裡只記沒有經過零用金庫的現金支出，新增即視為已核銷。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。去向選「存進凱基銀行」＝直接算進凱基；選「NO哥代管」＝記入下方資金與月結的 NO哥代管帳（之後他存銀行、付款或交總會，在代管帳記出款）。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"分別輸入櫃台金庫、後方金庫的金額；從這天起，帳上現金以兩者合計重新計算。新增當下已勾核銷的支出，視為已含在這次起始金額內，不會再扣一次；之後才勾核銷的支出才會扣。"}[k]}</p></div>`;
+    <p class="note" id="cl-hint" style="margin:4px 0 0">${{out:CLCAT===SAL_CAT?SAL_HINT:"零用金庫的請款會自動列入（核對紙本後再勾「核銷」才扣帳上現金）；這裡只記沒有經過零用金庫的現金支出，新增即視為已核銷，並自動計入損益表（固定費用可選歸屬月份）。",in:"日報營收會自動帶入；這裡只記其他現金收入（例如收回借款）。",draw:"NO哥從現金取走的款項，會從帳上現金扣除。去向選「存進凱基銀行」＝直接算進凱基；選「NO哥代管」＝記入下方資金與月結的 NO哥代管帳（之後他存銀行、付款或交總會，在代管帳記出款）。",count:"實點櫃台金庫與後方金庫，系統會和當天帳上現金比對差額。",start:"分別輸入櫃台金庫、後方金庫的金額；從這天起，帳上現金以兩者合計重新計算。新增當下已勾核銷的支出，視為已含在這次起始金額內，不會再扣一次；之後才勾核銷的支出才會扣。"}[k]}</p></div>`;
   $("cl-body").innerHTML=`<div class="panel cl"><div class="ph"><h2>現金流水帳</h2><span class="sub">${ymLabel(p)} · 日報營收算到前一天、零用金庫請款自動帶入；今天以後的日期不列入</span></div>
     ${open==null&&!startM?`<div class="ar"><span class="ng">尚未設定起始金額。</span>請在下方選「起始金額」，輸入開始記帳那天的帳上現金。</div>`:""}
     <div class="cl-sum">
@@ -5565,7 +5567,7 @@ document.addEventListener("click",e=>{
       note:`現金流水帳：常態人事薪資（${cfName()} 登記）${rec.note?"；"+rec.note:""}`,cashId:rec.id,createdAt:Date.now()});saveTXm()}
   if(k==="out"&&isFixCat(rec.cat)){const pm=$("cl-perm")&&$("cl-perm").value;rec.perM=/^\d{4}-\d{2}$/.test(pm)?pm:vPerDef(rec.cat,date)}
   if(k==="out"){CHK["c:"+rec.id]={by:cfName(),at:Date.now()};saveCHK()}   // 手動現金支出：新增時視為已核銷
-  CASH.push(rec);saveCASH();syncNog();renderCFS();toast(rec.salM?`已新增 ${+rec.salM.slice(5)} 月常態人事薪資，已計入該月正職薪資`:rec.perM?(PERM.fin?`已新增，已計入 ${+rec.perM.slice(5)} 月損益表`:`已新增；有財務權限的人打開現金流量表後會計入 ${+rec.perM.slice(5)} 月損益表`):`已新增${CASHKN[k]}`)});
+  CASH.push(rec);saveCASH();syncNog();renderCFS();toast(rec.salM?`已新增 ${+rec.salM.slice(5)} 月常態人事薪資，已計入該月正職薪資`:rec.perM?(PERM.fin?`已新增，已計入 ${+rec.perM.slice(5)} 月損益表`:`已新增；有財務權限的人打開現金流量表後會計入 ${+rec.perM.slice(5)} 月損益表`):k==="out"?(PERM.fin?"已新增，已計入損益表":"已新增；有財務權限的人打開現金流量表後會計入損益表"):`已新增${CASHKN[k]}`)});
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.cashper||!cfAuthed()||!PERM.fin)return;const c=CASH.find(x=>x.id===t.dataset.cashper);if(!c||!/^\d{4}-\d{2}$/.test(t.value))return;
   c.perM=t.value;saveCASH();syncCashFix();renderCFS();toast(`已改為計入 ${+t.value.slice(5)} 月損益表`)});
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.cashdest||!cfAuthed())return;const c=CASH.find(x=>x.id===t.dataset.cashdest);if(!c||!t.value)return;
@@ -6163,7 +6165,7 @@ document.addEventListener("click",e=>{const x=e.target.closest("[data-rrq]");if(
 document.addEventListener("change",e=>{const x=e.target.closest("[data-rrg]");if(!x||!/^\d{4}-\d{2}$/.test(x.value))return;RRG=Object.assign({},RRG,{[x.dataset.rrg]:x.value,k:""});renderMPL()});
 function renderMPL(){const P=mplParts();$("mp-title").innerHTML=P.title;
   if(P.empty){$("mp-body").innerHTML=`<div class="empty-state"><p>${ymLabel(P.p)}沒有損益資料。可以用上方 ◀ ▶ 切換月份。</p></div>`;return}
-  $("mp-body").innerHTML=P.kpis+(P.chk?`<div style="height:14px"></div>`+P.chk:"")+`<div style="height:14px"></div>`+P.pl+P.rat}
+  $("mp-body").innerHTML=P.rat+`<div style="height:14px"></div>`+P.kpis+(P.chk?`<div style="height:14px"></div>`+P.chk:"")+`<div style="height:14px"></div>`+P.pl}   // 2026-12-12 經營分析指標移到最上方
 ["mp-year","mp-month","mp-branch"].forEach(id=>$(id).addEventListener("change",()=>{FR.y=+$("mp-year").value;FR.m=+$("mp-month").value;FR.b=$("mp-branch").value;renderMPL()}));
 /* 2026-12-03 逐日 CSV：對應試算表「每日明細」A～Q 欄，不含標題列；只算日報（不含零用金庫、手動交易） */
 function dayRowsCSV(m){const {TX}=allData();const byD={};TX.forEach(t=>{if(t.src==="daily"&&t.date&&t.date.startsWith(m))(byD[t.date]=byD[t.date]||[]).push(t)});
