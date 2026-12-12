@@ -4403,6 +4403,17 @@ const noBudN=cat=>(NOCK_CATS.includes(cat)?String(cat).split("｜").pop():String
 let AUTHF={app:"",mode:"pre",hk:"",picks:[],pj:""};   // mode：pre＝先支出，同時建立待審核的請款申請（2026-12-03 起為預設）；app＝用事前核准的申請
 /* 2026-12-04 未請款餐費：獨立類別，不計授權預算、不需審核，現金流水帳免核銷；必填「餐費日期」（mealDate），依餐費日期核對當日餐費總額是否超過 cfg.mealCap */
 let MEALD="";
+/* 2026-12-12 固定費用「歸屬月份」（vault[].perM＝YYYY-MM）：損益表依歸屬月份入帳（現金流水帳仍依請款日）。
+   電費是收到上個月的帳單才付，預設歸屬「請款日的上一個月」；其他固定費用預設當月，可改。交易資料「調整科目」改的月份仍優先。 */
+const PREVM_CATS=["固定費用｜電費"];
+const vPrevM=m=>{let [y,mm]=m.split("-").map(Number);mm--;if(mm<1){mm=12;y--}return y+"-"+String(mm).padStart(2,"0")};
+const isFixCat=c=>String(c||"").startsWith("固定費用");
+const vPerDef=(cat,date)=>PREVM_CATS.includes(cat)?vPrevM(String(date||todayISO()).slice(0,7)):String(date||todayISO()).slice(0,7);
+const vPer=e=>isFixCat(e.cat)&&e.perM?e.perM:vPerDef(e.cat,e.date);
+let VPERM=null;   // 新增表單：使用者手動改過的歸屬月份（null＝跟著預設）
+function vPermSync(){const w=$("vf-perw"),c=$("vf-cat");if(!w||!c)return;const on=vKind==="out"&&isFixCat(c.value);w.hidden=!on;if(!on){VPERM=null;return}
+  const i=$("vf-perm"),d=vPerDef(c.value,$("vf-date").value);if(VPERM==null)i.value=d;
+  const h=$("vf-perh");if(h){const v=i.value||d,dm=($("vf-date").value||todayISO()).slice(0,7);h.textContent=v!==dm?`損益表記在 ${+v.slice(5)} 月`:""}}
 /* 2026-12-04 逾期請款之餐費：不審核、免核銷；餐費日期選填——
    有填＝出納從那天的營收扣（現金流水帳把金額扣在那天的營收，不另列支出）；沒填＝現金流水帳列為支出扣帳上現金。
    另統計每月次數、金額（依請款人），供主管檢討未準時請款。 */
@@ -4427,6 +4438,7 @@ function mealBoxHTML(){const amt=num($("vf-amt").value),md=MEALD;const M=md?meal
   return `<div class="ar"><span class="ok">✓ 未請款餐費不計入授權預算、不需審核。請填這筆餐費是哪一天的。</span></div>
   <div class="cl-fr" style="margin-top:6px"><label class="f"><span>餐費日期（必填）</span><input class="in" type="date" id="vf-mdate" value="${md}"></label>
   ${M?`<div class="meal-sum">${md.slice(5).replace("-","/")} 餐費：日報限時餐點 <b>${fmt(M.rep)}</b> ＋ 之前已請款的餐費 <b>${fmt(M.v)}</b>（${M.n} 筆）${amt?` ＋ 這筆 <b>${fmt(amt)}</b>`:""} ＝ <b>${fmt(after)}</b>｜當日上限 ${fmt(cap)}${C.txt?` <small class="mut">（${C.txt}）</small>`:` <small class="mut">（當天沒有可給餐費的場次）</small>`}${after>cap?` <span class="ng">⚠ 超出 ${fmt(after-cap)}</span>`:` <span class="ok">未超出</span>`}</div>`:""}</div>`}
+document.addEventListener("change",e=>{if(e.target.id==="vf-perm"){VPERM=e.target.value||null;vPermSync()}if(e.target.id==="vf-date")vPermSync()});
 document.addEventListener("change",e=>{if(e.target.id==="vf-mdate"){MEALD=e.target.value;renderAuthBox()}
   const ml=e.target.dataset&&e.target.dataset.meallv;if(ml){cfg.mealLv=Object.assign({},mealLv(),{[ml]:num(e.target.value)});saveCfg();renderVault();toast(`已儲存 ${fmt(+ml)} 每場餐費上限`)}});
 function renderMealChk(m){const box=$("v-meal");if(!box)return;const LV=mealLv();
@@ -4507,6 +4519,7 @@ function renderVaultForm(){
     <label class="f"><span>日期</span><input class="in" type="date" id="vf-date" value="${todayISO()}"></label>
     <label class="f"><span>時間</span><input class="in" type="time" id="vf-time" value="${nowTime()}"></label>
     ${isCount?"":`<label class="f"><span>類別</span><select class="in" id="vf-cat">${vKind==="out"?catOpts("","請選擇類別"):cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>`}
+    ${vKind==="out"?`<label class="f" id="vf-perw" hidden><span>歸屬月份 <small id="vf-perh" style="color:#b45309"></small></span><input class="in" type="month" id="vf-perm" style="width:150px"></label>`:""}
     <label class="f grow"><span>${isCount?"備註":"項目說明"}</span><input class="in" id="vf-desc" placeholder="${isCount?"例如：交班盤點":vKind==="in"?"例如：零用金補 120000":"例如：牛奶、9 月車位租金"}"></label>
     <label class="f"><span>${isCount?"實點金庫現金":"金額"}</span><input class="in n" id="vf-amt" inputmode="numeric"></label>
     ${isCount?"":`<label class="f"><span>${vKind==="in"?"存入人":"請款人"}</span>${personSel("vf-req","","選擇人員","id",{vault:1})}</label>`}
@@ -4519,12 +4532,13 @@ function renderVaultForm(){
 let VCE=null;
 /* 2026-12-04 項目說明也可重新編輯（descFrom 記原說明；請款以外的補充／盤點／重置也能改說明） */
 function vceHTML(e){const isOut=e.kind==="out",isM=e.cat==="未請款餐費"||e.cat===LATE_CAT;return `<div class="vce${isOut?"":" vce-l"}">${isOut?`<select class="in" id="vce-cat">${catOpts(e.cat)}</select>
-  <input class="in" type="date" id="vce-md" value="${esc(e.mealDate||"")}" title="餐費日期"${isM?"":" hidden"}>`:""}
+  <input class="in" type="date" id="vce-md" value="${esc(e.mealDate||"")}" title="餐費日期"${isM?"":" hidden"}>
+  <input class="in" type="month" id="vce-pm" value="${esc(vPer(e))}" title="歸屬月份（損益表記在這個月）" style="width:140px"${isFixCat(e.cat)?"":" hidden"}>`:""}
   <input class="in" type="text" id="vce-desc" value="${esc(e.desc||"")}" placeholder="項目說明" title="項目說明">
   <select class="in" id="vce-by"><option value="">誰修改？</option>${staffNames().map(n=>`<option>${esc(n)}</option>`).join("")}</select>
   <span><button type="button" class="btn sm primary" data-vcesave="${e.id}">儲存</button><button type="button" class="btn sm" data-vcecancel="1">取消</button></span>
   ${isOut&&Array.isArray(e.auth)&&e.auth.length?`<small class="mut">這筆已扣授權預算，改類別不會退回</small>`:""}</div>`}
-document.addEventListener("change",e=>{if(e.target.id==="vce-cat"){const d=$("vce-md");if(d)d.hidden=e.target.value!=="未請款餐費"&&e.target.value!==LATE_CAT}});
+document.addEventListener("change",e=>{if(e.target.id==="vce-cat"){const d=$("vce-md");if(d)d.hidden=e.target.value!=="未請款餐費"&&e.target.value!==LATE_CAT;const pm=$("vce-pm");if(pm){pm.hidden=!isFixCat(e.target.value);const r=vault.find(x=>x.id===VCE);if(r&&!r.perM)pm.value=vPerDef(e.target.value,r.date)}}});
 document.addEventListener("click",ev=>{
   const b=ev.target.closest("[data-vce]");if(b){VCE=b.dataset.vce;renderVault();return}
   if(ev.target.closest("[data-vcecancel]")){VCE=null;renderVault();return}
@@ -4536,6 +4550,7 @@ document.addEventListener("click",ev=>{
   if(isOut){
     if(cat!==r.cat){if(!r.catFrom)r.catFrom=r.cat;r.cat=cat;r.catBy=by;r.catAt=Date.now()}
     if(cat==="未請款餐費"||(cat===LATE_CAT&&md))r.mealDate=md;else delete r.mealDate;
+    if(isFixCat(cat)){const pm=$("vce-pm")&&$("vce-pm").value;if(pm)r.perM=pm}else delete r.perM;
     if(!r.branch)r.branch=(pByName(r.req)||{}).branch||cfg.homeBranch}
   if(desc!==oldDesc){if(r.descFrom==null)r.descFrom=oldDesc;r.desc=desc;r.descBy=by;r.descAt=Date.now();
     const a=r.appId&&AREQ.find(x=>x.id===r.appId);if(a&&a.pre&&(a.desc||"")===oldDesc){a.desc=desc;saveAREQ()}}   // 先支後審建立的申請，說明跟著改
@@ -4557,7 +4572,7 @@ function renderVault(){
     <div class="kpi ${lastCount&&lastCount.diff?"bad":lastCount?"good":""}" style="grid-column:span 2"><div class="k">最近盤點${lastCount?` ${lastCount.date.slice(5).replace("-","/")} ${lastCount.time}`:""}</div><div class="v">${lastCount?(lastCount.diff==null?"起始 "+fmt(lastCount.amt):lastCount.reset?"已重置 "+fmt(lastCount.amt):(lastCount.diff?"誤差 "+fmt(lastCount.diff):"相符 ✓")):"尚未盤點"}</div></div>`;
   $("v-table").innerHTML=`<thead><tr><th>日期</th><th>時間</th><th>類型</th><th>類別</th><th style="text-align:left">項目說明</th><th>請款人</th><th>授權額度</th><th>經手人</th><th>金額</th><th>金庫餘額</th><th>誤差</th><th></th></tr></thead>
     <tbody>${shown.map(e=>`<tr><td>${e.date.slice(5).replace("-","/")} ${wdOf(e.date)}</td><td>${esc(e.time)}</td>
-      <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${e.kind==="out"&&!e.auto&&VCE===e.id?vceHTML(e):`${esc(e.cat||"")}${e.branch&&e.branch!==cfg.homeBranch?` <span class="tag">${esc(shortBr(e.branch))}</span>`:""}${e.kind==="out"&&!e.auto&&e.id?` <button type="button" class="vce-b" data-vce="${e.id}" title="修改類別／項目說明">✎</button>`:""}${e.catFrom?`<div class="mut" style="font-size:11px">原：${esc(e.catFrom)}${e.catBy?"・"+esc(e.catBy)+" 改":""}</div>`:""}`}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${e.kind!=="out"&&!e.auto&&VCE===e.id?vceHTML(e):`${e.mealDate?`<span class="tag meal-tag">餐費日期 ${e.mealDate.slice(5).replace("-","/")}</span> `:""}${esc(e.desc||"")}${e.kind!=="out"&&!e.auto&&e.id?` <button type="button" class="vce-b" data-vce="${e.id}" title="修改項目說明">✎</button>`:""}${e.descFrom!=null?`<div class="mut" style="font-size:11px">原說明：${esc(e.descFrom||"（空白）")}${e.descBy?"・"+esc(e.descBy)+" 改":""}</div>`:""}`}</td>
+      <td><span class="tag t-${e.kind}">${e.auto?"取出":e.reset?"重置":VK[e.kind]}</span></td><td style="font-family:var(--f-body)">${e.kind==="out"&&!e.auto&&VCE===e.id?vceHTML(e):`${esc(e.cat||"")}${e.branch&&e.branch!==cfg.homeBranch?` <span class="tag">${esc(shortBr(e.branch))}</span>`:""}${e.kind==="out"&&!e.auto&&e.id?` <button type="button" class="vce-b" data-vce="${e.id}" title="修改類別／項目說明">✎</button>`:""}${e.catFrom?`<div class="mut" style="font-size:11px">原：${esc(e.catFrom)}${e.catBy?"・"+esc(e.catBy)+" 改":""}</div>`:""}`}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${e.kind!=="out"&&!e.auto&&VCE===e.id?vceHTML(e):`${e.mealDate?`<span class="tag meal-tag">餐費日期 ${e.mealDate.slice(5).replace("-","/")}</span> `:""}${e.kind==="out"&&!e.auto&&isFixCat(e.cat)&&vPer(e)!==String(e.date||"").slice(0,7)?`<span class="tag meal-tag" title="損益表記在這個月">歸屬 ${+vPer(e).slice(5)} 月</span> `:""}${esc(e.desc||"")}${e.kind!=="out"&&!e.auto&&e.id?` <button type="button" class="vce-b" data-vce="${e.id}" title="修改項目說明">✎</button>`:""}${e.descFrom!=null?`<div class="mut" style="font-size:11px">原說明：${esc(e.descFrom||"（空白）")}${e.descBy?"・"+esc(e.descBy)+" 改":""}</div>`:""}`}</td>
       <td style="font-family:var(--f-body)">${esc(e.req||"")}</td><td style="font-family:var(--f-body);font-size:12.5px;white-space:normal">${authTxt(e)}</td><td style="font-family:var(--f-body)">${esc(e.hand||"")}</td>
       <td class="${e.kind==="out"?"bad":e.kind==="in"?"ok":""}">${e.kind==="out"?"−":e.kind==="in"?"＋":""}${fmt(num(e.amt))}</td>
       <td><b>${fmt(e.after)}</b></td><td class="${e.diff?"bad":""}">${e.diff==null?"":e.diff?fmt(e.diff):"0"}${e.reset&&e.adj?`<div style="font-size:11.5px;color:var(--muted);font-weight:400">重置調整 ${fmt(e.adj)}</div>`:""}</td>
@@ -4718,7 +4733,7 @@ $("v-form").addEventListener("change",e=>{if(e.target.dataset.person&&e.target.v
   else if(t.dataset.vfp!=null){const i=+t.dataset.vfp;AUTHF.picks=AUTHF.picks.slice(0,i);AUTHF.picks[i]=t.value;renderAuthBox()}
   else if(t.id==="vf-pj"){AUTHF.pj=t.value;renderAuthBox()}
   else if(t.id==="vf-req"&&AUTHF.mode==="pre"){AUTHF.hk="";AUTHF.picks=[];renderAuthBox()}
-  else if(t.id==="vf-cat"){MEALD="";renderAuthBox()}
+  else if(t.id==="vf-cat"){MEALD="";VPERM=null;vPermSync();renderAuthBox()}
   else if(t.id==="vf-req"&&noBud($("vf-cat").value))renderAuthBox();
   else if(t.id==="vf-req"&&AUTHF.app){const a=AREQ.find(x=>x.id===AUTHF.app);if(a&&t.value!==a.req){t.value=a.req;toast("請款人需與申請人相同")}}
   else if(t.id==="vf-date"||t.id==="vf-amt")renderAuthBox()});
@@ -4740,6 +4755,7 @@ $("v-form").addEventListener("click",e=>{
     cat:vKind==="count"?"":$("vf-cat").value,desc:$("vf-desc").value.trim(),amt,req:vKind==="count"?"":$("vf-req").value,hand:$("vf-hand").value};
   if(vKind==="out"&&!rec.cat){toast("請選擇類別");$("vf-cat").focus();return}
   if(vKind==="out"&&!rec.req){toast("請選擇請款人");return}
+  if(vKind==="out"&&isFixCat(rec.cat)){rec.perM=($("vf-perm")&&$("vf-perm").value)||vPerDef(rec.cat,rec.date);VPERM=null}
   if(vKind==="out"&&rec.cat==="未請款餐費"){if(!MEALD){toast("請填餐費日期");const x=$("vf-mdate");if(x)x.focus();return}rec.mealDate=MEALD}
   if(vKind==="out"&&rec.cat===LATE_CAT&&MEALD){if(MEALD>rec.date){toast("餐費日期不能晚於請款日期");return}rec.mealDate=MEALD}
   if(vKind==="out"&&rec.date.slice(0,7)>=authStart()&&noBud(rec.cat)&&!AUTHF.app){rec.branch=(pByName(rec.req)||{}).branch||cfg.homeBranch}   // 日常消耗品、固定費用：不扣預算、不建立申請（館別供類別上限計算）
@@ -4905,7 +4921,7 @@ function derive(){
     extra.push({date,petty:R.E.petty,crNew:R.crNew,crBack:R.crBack,jp:R.jpFee,poolUse:s.pool,tkv:s.tkv});
   });
   vault.filter(e=>e.kind==="out"&&!isHist(e.date)).forEach(e=>{const [l1,l2]=VAULT_MAP[e.cat]||["其他營運費用","其他雜支"];
-    mk(e.date,"vault:"+e.id,"out",l1,l2,e.desc||e.cat||"零用金請款",num(e.amt),{pay:"零用金",note:`零用金庫 ${e.cat||""}${e.req?" · 請款人 "+e.req:""}`})});
+    const per=vPer(e);mk(e.date,"vault:"+e.id,"out",l1,l2,e.desc||e.cat||"零用金請款",num(e.amt),{pay:"零用金",period:per,note:`零用金庫 ${e.cat||""}${e.req?" · 請款人 "+e.req:""}${per!==e.date.slice(0,7)?` · 歸屬 ${per}`:""}`})});
   // 歷史月結資料
   const htx=[];Object.entries(HIST.months||{}).forEach(([m,v])=>{if(!cfg.histMonths[m])return;(v.tx||[]).forEach((t,i)=>htx.push(Object.assign({},t,{id:`hist:${m}|${i}`,branch:t.branch||br,src:"hist",derived:true,hist:true})))});
   return {tx,ev,extra,htx};
@@ -5123,9 +5139,9 @@ function expInHTML(p){
   if(!EXB||!cfg.branches.includes(EXB))EXB=FR.b||cfg.homeBranch;const b=EXB;
   const amt=k=>expTx(p,b,k).reduce((a,t)=>a+num(t.amt),0);
   /* 2026-12-04 零用金庫已請款的同科目金額，顯示在對應列並計入小計（不寫入交易資料，避免重複） */
-  const VA={},VC={v:0};allData().TX.filter(t=>t.src==="vault"&&t.period===p&&inBranch(t,b)).forEach(t=>{const m=EXREV[t.l1+"|"+t.l2];if(!m)return;const sub=(EXPC.find(c=>c[0]===m[0])||[,[]])[1];const k=m[0]+"|"+(sub.includes(m[1])?m[1]:"");VA[k]=(VA[k]||0)+signed(t)});
-  TXm.filter(t=>t.cashId&&t.period===p&&inBranch(t,b)).forEach(t=>{VA["人事|當月薪資"]=(VA["人事|當月薪資"]||0)+num(t.amt);VC.v+=num(t.amt)});   // 2026-12-10 現金流水帳登記的常態人事薪資
-  const va=k=>Math.round(VA[k]||0),vaTag=k=>k==="人事|當月薪資"&&VC.v?`<small class="exp-va" title="現金流水帳登記的常態人事薪資，已計入損益">現金薪資 ${fmt(VC.v)}</small>${va(k)-VC.v?`<small class="exp-va">零用金庫 ${fmt(va(k)-VC.v)}</small>`:""}`:va(k)?`<small class="exp-va" title="零用金庫已請款，已自動計入損益，不用再填">零用金庫 ${fmt(va(k))}</small>`:"";
+  const VA={},VC={v:0};allData().TX.filter(t=>(t.src==="vault"||String(t.id).startsWith("cfx-"))&&t.period===p&&inBranch(t,b)).forEach(t=>{const m=EXREV[t.l1+"|"+t.l2];if(!m)return;const sub=(EXPC.find(c=>c[0]===m[0])||[,[]])[1];const k=m[0]+"|"+(sub.includes(m[1])?m[1]:"");VA[k]=(VA[k]||0)+signed(t)});
+  TXm.filter(t=>t.cashId&&String(t.id).startsWith("sal-")&&t.period===p&&inBranch(t,b)).forEach(t=>{VA["人事|當月薪資"]=(VA["人事|當月薪資"]||0)+num(t.amt);VC.v+=num(t.amt)});   // 2026-12-10 現金流水帳登記的常態人事薪資
+  const va=k=>Math.round(VA[k]||0),vaTag=k=>k==="人事|當月薪資"&&VC.v?`<small class="exp-va" title="現金流水帳登記的常態人事薪資，已計入損益">現金薪資 ${fmt(VC.v)}</small>${va(k)-VC.v?`<small class="exp-va">零用金庫 ${fmt(va(k)-VC.v)}</small>`:""}`:va(k)?`<small class="exp-va" title="零用金庫或現金流水帳已登記，已自動計入損益，不用再填">已自動入帳 ${fmt(va(k))}</small>`:"";
   const inp=(k,ph)=>{const v=amt(k);return `<input class="in n" inputmode="numeric" data-exk="${esc(k)}" value="${v||""}" placeholder="${ph||"0"}" style="width:120px;text-align:right">`};
   let all=0;const rows=EXPC.map(([g,subs])=>{const tot=amt(g+"|")+va(g+"|")+subs.reduce((a,x)=>a+amt(g+"|"+x)+va(g+"|"+x),0);all+=tot;
     const sup=subs.includes("支援薪資")?(()=>{const a=(PL(allData().TX.filter(t=>t.src==="daily"),p,b).L["直接營運成本"]["非常態人事"]||0);return a?`<small style="color:var(--warn);margin-left:6px">日報人力支援已自動入帳 ${fmt(a)}，不用重複填</small>`:""})():"";
@@ -5436,12 +5452,24 @@ function syncNog(){if(!(PERM.cashV||PERM.cashE))return;let ch=false;
     else if(XF[i].date!==c.date||num(XF[i].amt)!==amt||XF[i].to!==to){XF[i].date=c.date;XF[i].amt=amt;XF[i].to=to;ch=true}});
   if(ch){saveXF();CACHE=null}}
 syncNog();
+/* 2026-12-12 現金流水帳「固定費用」支出也進損益表：每筆在交易資料 fin:tx 自動有一筆 {id:"cfx-"+現金id, l1/l2 依 VAULT_MAP, period＝歸屬月份(cash[].perM，預設同零用金庫規則：電費上個月、其他當月), pay:"現金", paydate:付款日, cashId}。
+   只在有「財務報表」＋現金帳權限的人的電腦上建立／更新（沒有財務權限的人登記的，等有權限的人打開現金流量表就會補上）；刪除現金紀錄時一併刪除（需要財務權限）。
+   改歸屬月份請在現金流水帳改（交易資料直接改會被同步蓋回）。 */
+const cashFixPer=c=>c.perM||vPerDef(c.cat,c.date);
+function syncCashFix(){if(!PERM.fin||!(PERM.cashV||PERM.cashE))return false;let ch=false;
+  CASH.filter(c=>c.kind==="out"&&isFixCat(c.cat)).forEach(c=>{const id="cfx-"+c.id,m=VAULT_MAP[c.cat]||["固定營業費用","水電（未分）"],per=cashFixPer(c),
+    want={date:c.date,branch:cfg.homeBranch,dir:"out",l1:m[0],l2:m[1],item:(String(c.cat).split("｜")[1]||c.cat)+(c.desc?"："+c.desc:""),amt:num(c.amt),pay:"現金",paydate:c.date,period:per,
+      note:`現金流水帳：${c.cat}${c.by?"（"+c.by+" 登記）":""}${c.note?"；"+c.note:""}`,cashId:c.id},t=TXm.find(x=>x.id===id);
+    if(!t){TXm.push(Object.assign({id,createdAt:Date.now()},want));ch=true}
+    else if(["date","l1","l2","item","amt","period","paydate","note"].some(k=>t[k]!==want[k])){Object.assign(t,want);ch=true}});
+  if(ch){saveTXm();CACHE=null}return ch}
+syncCashFix();
 const CASHKN={out:"現金支出",in:"其他收入",draw:"NO哥取款",count:"盤點",start:"起始金額"};
 function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.round(R.counted-(R.jpFee||0)-(R.E.petty||0)),est:false,petty:R.E.petty||0}}   // 2026-12-04 每日營收＝實際應有現金（含錯帳）− 大祕寶費用（大祕寶另外獨立）；補充零用金是金庫原本的錢，扣除}
 function cashEvents(){const ev=[];
   const late={};vault.forEach(e=>{if(e.kind==="out"&&e.cat===LATE_CAT&&e.mealDate)late[e.mealDate]=(late[e.mealDate]||0)+num(e.amt)});   // 有餐費日期的逾期餐費：扣在那天營收
   store.days().forEach(x=>{if(isHist(x))return;const r=cashDayRev(x),lt=late[x]||0;if(r.amt||lt)ev.push({date:x,o:1,kind:"rev",amt:r.amt-lt,est:r.est,petty:r.petty,late:lt})});
-  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date)&&!(e.cat===LATE_CAT&&e.mealDate))ev.push({date:e.date,o:2,kind:"vault",ck:"v:"+e.id,seq:num(e.seq),amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time})});
+  vault.forEach(e=>{if(e.kind==="out"&&!isHist(e.date)&&!(e.cat===LATE_CAT&&e.mealDate))ev.push({date:e.date,o:2,kind:"vault",ck:"v:"+e.id,seq:num(e.seq),amt:num(e.amt),cat:e.cat,desc:e.desc,note:e.req?"請款人 "+e.req:"",time:e.time,perM:isFixCat(e.cat)&&vPer(e)!==e.date.slice(0,7)?vPer(e):""})});
   CASH.forEach(c=>ev.push(Object.assign({o:c.kind==="start"?0:c.kind==="count"?9:3,src:"m"},c,c.kind==="out"?{ck:"c:"+c.id}:{})));
   const T=todayISO();   // 2026-12-04：還沒到的日期不列入、不扣款；日報營收只算到前一天（當天營收要營業結束後才入庫）
   return ev.filter(e=>e.kind==="rev"?e.date<T:e.date<=T).sort((a,b)=>a.date===b.date?a.o-b.o:a.date<b.date?-1:1)}
@@ -5479,7 +5507,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO(),ed=c
   const dd=x=>x.slice(5).replace("-","/");
   const revRows=revs.map(e=>`<tr><td>${dd(e.date)}</td><td>${e.kind==="rev"?`${+e.date.slice(8)} 號營收${e.est?' <small class="mut" title="尚未點收，用本日實得＋大祕寶提撥">（未點收）</small>':""}`:esc(e.desc||"其他收入")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${e.kind==="rev"?[e.petty?`已扣補充零用金 ${fmt(e.petty)}`:"",e.late?`已扣逾期請款餐費 ${fmt(e.late)}`:""].filter(Boolean).map(t=>`<small class="mut">${t}</small>`).join("<br>"):esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const outChk=outs.filter(e=>e.chk),outPend=outs.filter(e=>!e.chk);
-  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?`<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷${e.inStart?"<br>含起始":""}</small>`:`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}${ed?"":" disabled"}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.salM?` <span class="cl-src" title="計入此月份損益表「正職薪資」">${+e.salM.slice(5)} 月薪資</span>`:""}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
+  const outRows=outs.map(e=>`<tr class="${e.chk?"":"cl-pend"}"><td class="cl-ck">${e.nock?`<small class="mut" title="餐費類不需核銷，直接扣帳上現金">免核銷${e.inStart?"<br>含起始":""}</small>`:`<label title="${e.chk?(CHK[e.ck].by?CHK[e.ck].by+" 核銷":"已核銷")+(e.inStart?"（已含在起始金額）":""):"勾選＝已核對紙本，從帳上現金扣除"}"><input type="checkbox" data-cashck="${e.ck}"${e.chk?" checked":""}${ed?"":" disabled"}>${e.inStart?'<small>含起始</small>':""}</label>`}</td><td>${dd(e.date)}</td><td>${esc(String(e.cat||"").replace("｜","・"))}${e.salM?` <span class="cl-src" title="計入此月份損益表「正職薪資」">${+e.salM.slice(5)} 月薪資</span>`:""}${e.kind==="vault"?' <span class="cl-src">零用金庫</span>':""}${e.src==="m"&&e.kind==="out"&&isFixCat(e.cat)?(ed&&PERM.fin?` <input class="in" type="month" data-cashper="${e.id}" value="${cashFixPer(e)}" title="歸屬月份：損益表記在這個月" style="width:128px;padding:2px 4px;font-size:12px">`:cashFixPer(e)!==e.date.slice(0,7)?` <span class="cl-src" title="損益表記在這個月">${+cashFixPer(e).slice(5)} 月帳</span>`:""):e.perM?` <span class="cl-src" title="損益表記在這個月">${+e.perM.slice(5)} 月帳</span>`:""}</td><td>${esc(e.desc||"")}</td><td class="r">${fmt(e.amt)}</td><td class="nt">${esc(e.note||"")}${del(e)}</td></tr>`).join("");
   const DST={bank:"存凱基",nog:"NO哥代管"};
   const drawRows=draws.map(e=>`<tr><td>${dd(e.date)}</td><td class="r">${fmt(e.amt)}</td><td>${ed?`<select class="in cl-dst" data-cashdest="${e.id}">${Object.entries(DST).map(([v,n])=>`<option value="${v}"${(e.dest||"nog")===v?" selected":""}>${n}</option>`).join("")}</select>`:`<span class="cl-src">${DST[e.dest||"nog"]}</span>`}</td><td class="nt">${esc(e.desc||e.note||"")}${del(e)}</td></tr>`).join("");
   const k=CASHK,cats=(typeof VCATS2!=="undefined"?VCATS2:[]).concat([SAL_CAT,"其他現金支出"]);
@@ -5487,6 +5515,7 @@ function renderCash(p){const end=monthEnd(p),start=p+"-01",today=todayISO(),ed=c
     <div class="cl-fr"><label class="f"><span>日期</span><input class="in" type="date" id="cl-date" value="${today.startsWith(p)?today:end}"></label>
     ${k==="count"||k==="start"?`<label class="f"><span>櫃台金庫</span><input class="in n" id="cl-front" inputmode="numeric"></label><label class="f"><span>後方金庫</span><input class="in n" id="cl-back" inputmode="numeric"></label>${k==="count"?`<label class="f" style="flex:1"><span>差額原因</span><input class="in" id="cl-reason" placeholder="例如：換錢"></label>`:`<label class="f" style="flex:1"><span>說明</span><input class="in" id="cl-desc" placeholder="例如：12/1 開始記帳"></label>`}`
     :`${k==="out"?`<label class="f"><span>支出分類</span><select class="in" id="cl-cat">${cats.map(c=>`<option${c===CLCAT?" selected":""}>${esc(c)}</option>`).join("")}</select></label>
+      <label class="f" id="cl-perm-f"${isFixCat(CLCAT)?"":" hidden"}><span>歸屬月份 <small style="color:#b45309">損益表記在這個月</small></span><input class="in" type="month" id="cl-perm" value="${isFixCat(CLCAT)?vPerDef(CLCAT,today.startsWith(p)?today:end):""}"></label>
       <label class="f" id="cl-salm-f"${CLCAT===SAL_CAT?"":" hidden"}><span>薪資月份</span><input class="in" type="month" id="cl-salm" value="${salDefM(today.startsWith(p)?today:end)}"></label>`:""}
       ${k==="draw"?`<label class="f"><span>去向</span><select class="in" id="cl-dest"><option value="">請選擇</option><option value="bank">存進凱基銀行</option><option value="nog">NO哥代管</option></select></label>`:""}
       <label class="f" style="flex:1"><span>${k==="start"?"說明":"項目"}</span><input class="in" id="cl-desc" placeholder="${k==="start"?"例如：12/1 帳上現金":k==="draw"?"用途（可不填）":"例如：千萬賽獎盃"}"></label>
@@ -5520,9 +5549,9 @@ document.addEventListener("click",e=>{
   const ck=e.target.closest("[data-cashck]");if(ck){if(!cfAuthed()){e.preventDefault();return}const k=ck.dataset.cashck;if(ck.checked)CHK[k]={by:cfName(),at:Date.now()};else delete CHK[k];saveCHK();renderCFS();return}
   const dl=e.target.closest("[data-cashdel]");if(dl){if(!cfAuthed())return;const i=CASH.findIndex(x=>x.id===dl.dataset.cashdel);if(i<0)return;
     if(dl.dataset.armed!=="1"){dl.dataset.armed="1";dl.textContent="確定刪除？";setTimeout(()=>{if(dl.isConnected){dl.dataset.armed="";dl.textContent="×"}},3000);return}
-    const gone=CASH[i];if(gone.salM){if(PERM.fin){const n=TXm.length;TXm=TXm.filter(t=>t.cashId!==gone.id);if(TXm.length!==n)saveTXm()}else if(TXm.some(t=>t.cashId===gone.id)||!PERM.fin){toast("這筆薪資已計入損益表，刪除需要「財務報表」權限");return}}
+    const gone=CASH[i],linked=TXm.some(t=>t.cashId===gone.id);if(gone.salM||linked){if(PERM.fin){const n=TXm.length;TXm=TXm.filter(t=>t.cashId!==gone.id);if(TXm.length!==n){saveTXm();CACHE=null}}else{toast(`這筆${gone.salM?"薪資":"固定費用"}已計入損益表，刪除需要「財務報表」權限`);return}}
     if(gone.kind==="draw"){const n=XF.length;XF=XF.filter(x=>x.cashId!==gone.id);if(XF.length!==n){saveXF();CACHE=null}}
-    CASH.splice(i,1);saveCASH();renderCFS();toast(gone.salM?"已刪除（損益表的這筆薪資也一併移除）":"已刪除");return}
+    CASH.splice(i,1);saveCASH();renderCFS();toast(gone.salM?"已刪除（損益表的這筆薪資也一併移除）":linked?"已刪除（損益表的這筆也一併移除）":"已刪除");return}
   if(e.target.id!=="cl-add"||!cfAuthed())return;
   const k=CASHK,date=$("cl-date").value||todayISO(),rec={id:uid(),date,kind:k,by:cfName(),createdAt:Date.now()};
   if(k==="count"||k==="start"){if(!$("cl-front").value.trim()&&!$("cl-back").value.trim()){toast("請輸入櫃台金庫或後方金庫金額");return}rec.front=num($("cl-front").value);rec.back=num($("cl-back").value);
@@ -5534,15 +5563,19 @@ document.addEventListener("click",e=>{
     if(!PERM.fin){toast("登記常態人事薪資需要「財務報表」權限（會寫入損益表）");return}
     rec.salM=m;TXm.push({id:"sal-"+rec.id,date,branch:cfg.homeBranch,dir:"out",l1:"固定營業費用",l2:"正職薪資",item:`${+m.slice(5)} 月常態人事薪資${rec.desc?"："+rec.desc:""}`,amt:rec.amt,pay:"現金",paydate:date,period:m,
       note:`現金流水帳：常態人事薪資（${cfName()} 登記）${rec.note?"；"+rec.note:""}`,cashId:rec.id,createdAt:Date.now()});saveTXm()}
+  if(k==="out"&&isFixCat(rec.cat)){const pm=$("cl-perm")&&$("cl-perm").value;rec.perM=/^\d{4}-\d{2}$/.test(pm)?pm:vPerDef(rec.cat,date)}
   if(k==="out"){CHK["c:"+rec.id]={by:cfName(),at:Date.now()};saveCHK()}   // 手動現金支出：新增時視為已核銷
-  CASH.push(rec);saveCASH();syncNog();renderCFS();toast(rec.salM?`已新增 ${+rec.salM.slice(5)} 月常態人事薪資，已計入該月正職薪資`:`已新增${CASHKN[k]}`)});
+  CASH.push(rec);saveCASH();syncNog();renderCFS();toast(rec.salM?`已新增 ${+rec.salM.slice(5)} 月常態人事薪資，已計入該月正職薪資`:rec.perM?(PERM.fin?`已新增，已計入 ${+rec.perM.slice(5)} 月損益表`:`已新增；有財務權限的人打開現金流量表後會計入 ${+rec.perM.slice(5)} 月損益表`):`已新增${CASHKN[k]}`)});
+document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.cashper||!cfAuthed()||!PERM.fin)return;const c=CASH.find(x=>x.id===t.dataset.cashper);if(!c||!/^\d{4}-\d{2}$/.test(t.value))return;
+  c.perM=t.value;saveCASH();syncCashFix();renderCFS();toast(`已改為計入 ${+t.value.slice(5)} 月損益表`)});
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.cashdest||!cfAuthed())return;const c=CASH.find(x=>x.id===t.dataset.cashdest);if(!c||!t.value)return;
   c.dest=t.value;saveCASH();syncNog();renderCFS();toast(`已改為${t.value==="bank"?"存進凱基銀行":"NO哥代管"}`)});
+document.addEventListener("change",e=>{if(e.target.id!=="cl-cat"&&e.target.id!=="cl-date")return;const pf=$("cl-perm-f"),pi=$("cl-perm"),cc=$("cl-cat");if(pf&&cc){pf.hidden=!isFixCat(cc.value);if(isFixCat(cc.value))pi.value=vPerDef(cc.value,$("cl-date").value)}});
 document.addEventListener("change",e=>{if(e.target.id!=="cl-cat")return;CLCAT=e.target.value;const f=$("cl-salm-f");if(f)f.hidden=CLCAT!==SAL_CAT;
   const h=$("cl-hint");if(h){if(h.textContent!==SAL_HINT)CLHINT=h.textContent;h.textContent=CLCAT===SAL_CAT?SAL_HINT:CLHINT}});   // 換分類只切換薪資月份欄與說明，不重畫（已填的金額不會清掉）
 
 /* 2026-12-16 資金與月結放在現金流量表頁下方，跟現金帳同一把鎖：能看現金帳才看得到；解鎖輸入後才能修改（data-keep 的日期、列印不鎖） */
-function renderCFS(){renderCFS0();fundsArea()}
+function renderCFS(){syncCashFix();renderCFS0();fundsArea()}
 function fundsArea(){const w=$("fd-wrap");if(!w)return;if(!cashCanView()){w.hidden=true;return}w.hidden=false;
   try{renderFunds()}catch(err){console.error(err)}
   const ed=cfAuthed();
