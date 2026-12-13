@@ -1460,6 +1460,10 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
       <div class="ph"><h2>NO哥代管帳</h2><span class="sub">NO哥代管的錢：什麼時候入款、什麼時候出款、名目是什麼</span></div>
       <div id="nog-body"></div>
     </div>
+    <div class="panel" id="xv-panel">
+      <div class="ph"><h2>館際代墊／還款</h2><span class="sub">竹科、竹北互相代墊的費用與還款。代墊的費用會從付錢的館移到該負擔的館的損益表；兩館看到同一本帳</span></div>
+      <div id="xv-body"></div>
+    </div>
     <div class="panel">
       <div class="ph"><h2>月結作業</h2><input class="in" type="month" id="fc-month" data-keep style="width:160px"><span class="sub">月底實點場館現金、零用金，並以銀行對帳單核對存款</span></div>
       <div id="fc-body"></div>
@@ -1713,8 +1717,12 @@ const uid=()=>Math.random().toString(36).slice(2,9);
 const VENUES={zk:"竹科",zb:"竹北"};
 const VENUE=(()=>{try{return localStorage.getItem("ctp-hs~venue")==="zb"?"zb":"zk"}catch(e){return "zk"}})();
 const VP=VENUE==="zb"?"zb~":"";
-const scopeOf=k=>k==="cfg"||k==="proj"||k.startsWith("sched:")?"shared":k==="cash"||k==="cashchk"||k==="fin:hq"||k==="fin:recon"||k==="nogl"?"cash":k.startsWith("fin:")&&k!=="fin:xfer"?"fin":"data";
+const scopeOf=k=>k==="cfg"||k==="proj"||k==="xv"||k.startsWith("sched:")?"shared":k==="cash"||k==="cashchk"||k==="fin:hq"||k==="fin:recon"||k==="nogl"?"cash":k.startsWith("fin:")&&k!=="fin:xfer"?"fin":"data";
 const physK=k=>scopeOf(k)==="shared"?k:VP+k;
+/* 2026-12-13 館際代墊／還款 store "xv"（共用範圍，兩館同一本帳）：[{id,kind:"adv"|"rep",date,from,to,amt,item,l2,perM,pay,note,by,at,cash:{zk:現金id,zb:現金id}}]
+   adv＝from 館先付了 to 館該負擔的費用；rep＝from 館還錢給 to 館。現金方式的還款可在各館現金流水帳各記一筆（付出：現金支出「館際還款」，不進損益；收到：其他收入） */
+const XV_VN={zk:"竹科",zb:"竹北"},XV_CAT="館際還款";
+const XV_L1={"正職薪資":"固定營業費用","PT 薪資":"固定營業費用","獎金":"固定營業費用","勞健保":"固定營業費用","二代健保":"固定營業費用","租金":"固定營業費用","管理費":"固定營業費用","電費":"固定營業費用","水費":"固定營業費用","電信費":"固定營業費用","非常態人事":"直接營運成本","器材費用":"其他營運費用","耗材":"其他營運費用","活動支出":"其他營運費用","行銷支出":"其他營運費用","其他雜支":"其他營運費用"};
 /* 帳號權限（登入後由雲端 workspace 文件的 acl 算出，存一份在這台電腦，下次開啟先用）：zk／zb＝竹科／竹北，fin＝財務報表，cashV／cashE＝現金帳觀看／輸入 */
 const PERM_NONE={zk:false,zb:false,fin:false,cashV:false,cashE:false,owner:false,name:""};
 let PERM=(()=>{try{const p=JSON.parse(localStorage.getItem("ctp-hs~perm")||"null");if(p)return Object.assign({},PERM_NONE,p)}catch(e){}return Object.assign({},PERM_NONE,{zk:true})})();
@@ -5062,6 +5070,10 @@ function derive(){
     if(R.hasCount)mk(date,src,"in","業外收入／支出","現金短溢","日報錯帳（實點−應有）",R.err);
     extra.push({date,petty:R.E.petty,crNew:R.crNew,crBack:R.crBack,jp:R.jpFee,poolUse:s.pool,tkv:s.tkv});
   });
+  // 2026-12-13 館際代墊：付錢的館該科目減少、負擔的館該科目增加（依歸屬月份；不動現金，paydate 空白）
+  (store.get("xv")||[]).forEach(x=>{if(x.kind!=="adv"||!x.l2||isHist(x.date))return;const per=x.perM||String(x.date).slice(0,7),l1=XV_L1[x.l2]||"其他營運費用";
+    if(x.from===VENUE)mk(x.date,"xv:"+x.id,"out",l1,x.l2,`代墊${XV_VN[x.to]}：${x.item||""}`,-num(x.amt),{period:per,pay:"館際代墊",paydate:"",note:`由${XV_VN[x.to]}負擔，從本館移出`});
+    if(x.to===VENUE)mk(x.date,"xv:"+x.id,"out",l1,x.l2,`${XV_VN[x.from]}代墊：${x.item||""}`,num(x.amt),{period:per,pay:"館際代墊",paydate:"",note:`${XV_VN[x.from]}先代墊，本館負擔`})});
   vault.filter(e=>e.kind==="out"&&!isHist(e.date)).forEach(e=>{const [l1,l2]=VAULT_MAP[e.cat]||["其他營運費用","其他雜支"];
     const per=vPer(e);mk(e.date,"vault:"+e.id,"out",l1,l2,e.desc||e.cat||"零用金請款",num(e.amt),{pay:"零用金",period:per,note:`零用金庫 ${e.cat||""}${e.req?" · 請款人 "+e.req:""}${per!==e.date.slice(0,7)?` · 歸屬 ${per}`:""}`})});
   // 歷史月結資料
@@ -5599,12 +5611,12 @@ syncNog();
    改歸屬月份請在現金流水帳改（交易資料直接改會被同步蓋回）。 */
 const cashFixPer=c=>c.perM||vPerDef(c.cat,c.date);
 function syncCashFix(){if(!PERM.fin||!(PERM.cashV||PERM.cashE))return false;let ch=false;
-  CASH.filter(c=>c.kind==="out"&&c.cat!==SAL_CAT&&!c.salM).forEach(c=>{const id="cfx-"+c.id,m=VAULT_MAP[c.cat]||(isFixCat(c.cat)?["固定營業費用","水電（未分）"]:["其他營運費用","其他雜支"]),per=isFixCat(c.cat)?cashFixPer(c):c.date.slice(0,7),
+  CASH.filter(c=>c.kind==="out"&&c.cat!==SAL_CAT&&!c.salM&&c.cat!==XV_CAT).forEach(c=>{const id="cfx-"+c.id,m=VAULT_MAP[c.cat]||(isFixCat(c.cat)?["固定營業費用","水電（未分）"]:["其他營運費用","其他雜支"]),per=isFixCat(c.cat)?cashFixPer(c):c.date.slice(0,7),
     want={date:c.date,branch:cfg.homeBranch,dir:"out",l1:m[0],l2:m[1],item:(String(c.cat||"其他現金支出").split("｜").pop())+(c.desc?"："+c.desc:""),amt:num(c.amt),pay:"現金",paydate:c.date,period:per,
       note:`現金流水帳：${c.cat}${c.by?"（"+c.by+" 登記）":""}${c.note?"；"+c.note:""}`,cashId:c.id},t=TXm.find(x=>x.id===id);
     if(!t){TXm.push(Object.assign({id,createdAt:Date.now()},want));ch=true}
     else if(["date","l1","l2","item","amt","period","paydate","note"].some(k=>t[k]!==want[k])){Object.assign(t,want);ch=true}});
-  const ids=new Set(CASH.filter(c=>c.kind==="out"&&c.cat!==SAL_CAT&&!c.salM).map(c=>"cfx-"+c.id)),cids=new Set(CASH.map(c=>c.id)),n=TXm.length;
+  const ids=new Set(CASH.filter(c=>c.kind==="out"&&c.cat!==SAL_CAT&&!c.salM&&c.cat!==XV_CAT).map(c=>"cfx-"+c.id)),cids=new Set(CASH.map(c=>c.id)),n=TXm.length;
   TXm=TXm.filter(t=>!String(t.id).startsWith("cfx-")||ids.has(t.id)||!cids.has(t.cashId));if(TXm.length!==n)ch=true;   // 現金紀錄還在但不再是支出（理論上不會）才移除；刪除由刪除鍵處理
   if(ch){saveTXm();CACHE=null}return ch}
 syncCashFix();
@@ -5771,7 +5783,7 @@ $("c-print").addEventListener("click",()=>{if(!cashCanView())return;flush();prep
 let FM=null;
 function fundSel(id,val,withParty){return `<select class="in" id="${id}">${Object.entries(FUNDS).map(([k,v])=>`<option value="${k}"${k===val?" selected":""}>${v}</option>`).join("")}${withParty?Object.entries(PARTIES).filter(([k])=>withParty==="to"||k==="owner").map(([k,v])=>`<option value="${k}"${k===val?" selected":""}>${v}</option>`).join(""):""}</select>`}
 function renderFunds(){
-  renderRecon();renderNog();renderHQ();   // 2026-12-10／12-16
+  renderRecon();renderNog();renderHQ();try{renderXV()}catch(err){console.error(err)}   // 2026-12-10／12-16
   const D0=allData();if(!FM)FM=todayISO().slice(0,7);
   const M=movements(D0.TX,D0.extra);const now=OPEN?fundBal(M,todayISO()):null;
   const orc=RCV.reduce((a,r)=>a+num(r.amt)-(r.pays||[]).reduce((s,x)=>s+num(x.amt),0),0);
@@ -5914,6 +5926,53 @@ document.addEventListener("input",e=>{if(e.target.id==="ng-item"&&$("ng-bank")&&
 
 /* ---------- 2026-12-10 總會往來帳 ---------- */
 let HQKIND="上繳";
+let XVK="adv";
+const xvList=()=>store.get("xv")||[];const saveXV=L=>store.set("xv",L);
+function xvBal(L){let b=0;L.forEach(x=>{const a=num(x.amt);if(x.kind==="adv")b+=x.from==="zk"?a:-a;else b+=x.from==="zb"?-a:a});return b}   // ＋＝竹北欠竹科，−＝竹科欠竹北
+function renderXV(){const box=$("xv-body");if(!box)return;const L=xvList().slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.at||0)-(b.at||0)),me=VENUE,other=me==="zk"?"zb":"zk";
+  const bal=xvBal(L),ed=cfAuthed()&&PERM.fin;let run=0;
+  const rows=L.map(x=>{const a=num(x.amt);run+=x.kind==="adv"?(x.from==="zk"?a:-a):(x.from==="zb"?-a:a);
+    const myCash=x.kind==="rep"&&x.pay==="現金"?((x.cash||{})[me]?`<span class="ok" style="font-size:12px">✓ 本館現金帳已記</span>`:ed?`<button class="btn sm" type="button" data-xvcash="${x.id}">記入本館現金帳</button>`:`<span class="mut" style="font-size:12px">本館現金帳未記</span>`):"";
+    return `<tr><td>${esc((x.date||"").replace(/-/g,"/"))}</td><td><span class="tag ${x.kind==="adv"?"t-out":"t-in"}">${x.kind==="adv"?"代墊":"還款"}</span></td>
+      <td style="text-align:left;font-family:var(--f-body)">${x.kind==="adv"?`<b>${XV_VN[x.from]}</b> 先付 <b>${XV_VN[x.to]}</b> 的費用${x.item?"："+esc(x.item):""}`:`<b>${XV_VN[x.from]}</b> 還給 <b>${XV_VN[x.to]}</b>（${esc(x.pay||"")}）`}${x.note?`<div class="mut" style="font-size:12px">${esc(x.note)}</div>`:""}</td>
+      <td style="text-align:left;font-family:var(--f-body);font-size:12.5px">${x.kind==="adv"?(x.l2?`${esc(x.l2)}・${+String(x.perM||x.date).slice(5,7)} 月`:'<span class="mut">不調整損益</span>'):myCash}</td>
+      <td class="r"><b>${fmt(a)}</b></td><td class="r ${run?"":"ok"}">${run>0?"竹北欠 "+fmt(run):run<0?"竹科欠 "+fmt(-run):"結清"}</td><td style="font-size:12px;color:var(--muted);font-family:var(--f-body)">${esc(x.by||"")}</td>
+      <td>${ed?`<button type="button" class="icon-x" data-xvdel="${x.id}" aria-label="刪除">×</button>`:""}</td></tr>`}).reverse().join("");
+  const accOpts=`<option value="">不調整損益（只記往來）</option>`+Object.keys(XV_L1).map(k=>`<option${k==="正職薪資"?" selected":""}>${esc(k)}</option>`).join("");
+  const form=ed?`<div class="seg seg3" style="margin:6px 0 8px"><button type="button" data-xvk="adv" class="${XVK==="adv"?"on o":""}">代墊</button><button type="button" data-xvk="rep" class="${XVK==="rep"?"on o":""}">還款</button></div>
+    <div class="v-form">
+      <label class="f" style="width:140px"><span>日期</span><input class="in" type="date" id="xv-date" value="${todayISO()}"></label>
+      <label class="f" style="width:150px"><span>${XVK==="adv"?"先付錢的館":"還錢的館"}</span><select class="in" id="xv-from">${["zk","zb"].map(v=>`<option value="${v}"${v===(XVK==="adv"?me:other)?" selected":""}>${XV_VN[v]}</option>`).join("")}</select></label>
+      <label class="f" style="width:130px"><span>金額</span><input class="in n" id="xv-amt" inputmode="numeric"></label>
+      ${XVK==="adv"?`<label class="f grow"><span>項目</span><input class="in" id="xv-item" placeholder="例如：11 月竹北人員薪資"></label>
+      <label class="f" style="width:190px"><span>損益科目（移到負擔的館）</span><select class="in" id="xv-l2">${accOpts}</select></label>
+      <label class="f" style="width:150px"><span>歸屬月份</span><input class="in" type="month" id="xv-perm" value="${vPrevM(todayISO().slice(0,7))}"></label>`
+      :`<label class="f" style="width:130px"><span>方式</span><select class="in" id="xv-pay"><option>現金</option><option>匯款</option><option>其他</option></select></label>`}
+      <label class="f grow"><span>備註</span><input class="in" id="xv-note"></label>
+      <button class="btn primary" type="button" id="xv-add">新增</button></div>`
+    :`<p class="note" style="margin:4px 0 8px">${PERM.fin?"按頁面上方「解鎖輸入」後可以登記。":"登記需要「財務報表」權限（會影響兩館損益表）。"}</p>`;
+  box.innerHTML=`<div class="kpis" style="margin:0 0 10px"><div class="kpi ${bal?"bad":"good"}"><div class="k">目前往來餘額</div><div class="v">${bal>0?"竹北欠竹科 "+fmt(bal):bal<0?"竹科欠竹北 "+fmt(-bal):"雙方結清"}</div><div class="ks">代墊合計 ${fmt(L.filter(x=>x.kind==="adv").reduce((a,x)=>a+num(x.amt),0))}・還款合計 ${fmt(L.filter(x=>x.kind==="rep").reduce((a,x)=>a+num(x.amt),0))}</div></div></div>
+    ${form}
+    <div class="tbl-wrap"><table class="hist" style="min-width:860px"><thead><tr><th>日期</th><th>類型</th><th style="text-align:left">內容</th><th style="text-align:left">損益科目／現金</th><th class="r">金額</th><th class="r">餘額</th><th>登記</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">還沒有紀錄</td></tr>`}</tbody></table></div>
+    <p class="note">代墊：例如竹科先付了竹北人員的 11 月薪資，登記「竹科先付・正職薪資・11 月」，竹科的 11 月正職薪資會減少、竹北的會增加（兩館損益表各自看得到），現金不變（竹科付現時已經記過）。還款：用現金還時，兩館各按一次「記入本館現金帳」（還錢的館記一筆不進損益的現金支出「館際還款」，收錢的館記一筆其他收入），兩邊現金帳才對得上。</p>`}
+function xvCashRec(x){   // 在目前這一館的現金流水帳記一筆還款
+  const me=VENUE;if(x.kind!=="rep"||x.pay!=="現金"||(x.from!==me&&x.to!==me))return null;const out=x.from===me;
+  const rec={id:uid(),date:x.date,kind:out?"out":"in",amt:num(x.amt),desc:out?`館際還款：還給${XV_VN[x.to]}`:`館際還款：${XV_VN[x.from]}還款`,note:x.note||"",by:cfName(),createdAt:Date.now(),xvId:x.id};
+  if(out){rec.cat=XV_CAT;CHK["c:"+rec.id]={by:cfName(),at:Date.now()};saveCHK()}CASH.push(rec);saveCASH();return rec.id}
+document.addEventListener("click",e=>{const t=e.target;if(!t.closest)return;
+  const k=t.closest("[data-xvk]");if(k){XVK=k.dataset.xvk;renderXV();fundsArea();return}
+  if(t.id==="xv-add"){if(!cfAuthed()||!PERM.fin){toast("需要解鎖輸入與財務報表權限");return}
+    const amt=num($("xv-amt").value),from=$("xv-from").value,to=from==="zk"?"zb":"zk";if(!(amt>0)){toast("請輸入金額");$("xv-amt").focus();return}
+    const x={id:uid(),kind:XVK,date:$("xv-date").value||todayISO(),from,to,amt,note:$("xv-note").value.trim(),by:cfName(),at:Date.now(),cash:{}};
+    if(XVK==="adv"){x.item=$("xv-item").value.trim();x.l2=$("xv-l2").value;x.perM=$("xv-perm").value||x.date.slice(0,7);if(!x.item){toast("請填項目");$("xv-item").focus();return}}
+    else x.pay=$("xv-pay").value;
+    const L=xvList();L.push(x);const cid=xvCashRec(x);if(cid)x.cash[VENUE]=cid;saveXV(L);CACHE=null;renderCFS();
+    toast(XVK==="adv"?`已登記：${XV_VN[from]}代墊${XV_VN[to]} ${fmt(amt)}${x.l2?`，${+x.perM.slice(5)} 月${x.l2}已移到${XV_VN[to]}`:""}`:`已登記還款 ${fmt(amt)}${cid?"，已記入本館現金帳":""}`);return}
+  const c=t.closest("[data-xvcash]");if(c){const L=xvList(),x=L.find(y=>y.id===c.dataset.xvcash);if(!x)return;const cid=xvCashRec(x);if(cid){x.cash=x.cash||{};x.cash[VENUE]=cid;saveXV(L);renderCFS();toast("已記入本館現金流水帳")}return}
+  const d=t.closest("[data-xvdel]");if(d){if(!d.dataset.armed){d.dataset.armed="1";d.textContent="確認?";setTimeout(()=>{if(d.isConnected){delete d.dataset.armed;d.textContent="×"}},3000);return}
+    const L=xvList(),i=L.findIndex(y=>y.id===d.dataset.xvdel);if(i<0)return;const x=L.splice(i,1)[0];const my=(x.cash||{})[VENUE];
+    if(my){const j=CASH.findIndex(y=>y.id===my);if(j>=0){CASH.splice(j,1);saveCASH()}}saveXV(L);CACHE=null;renderCFS();
+    toast(`已刪除${(x.cash||{})[VENUE==="zk"?"zb":"zk"]?`（${XV_VN[VENUE==="zk"?"zb":"zk"]}現金帳的那筆請到${XV_VN[VENUE==="zk"?"zb":"zk"]}刪除）`:""}`)}});
 function renderHQ(){
   const fm=$("hq-form");if(!fm)return;const owe=hqBal(),y=todayISO().slice(0,4);
   const ytd=k=>HQ.filter(h=>h.kind===k&&h.date.startsWith(y)).reduce((a,h)=>a+num(h.amt),0);
