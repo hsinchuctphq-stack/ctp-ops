@@ -1254,6 +1254,7 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
       </div>
       <div class="tbl-wrap"><table class="hist" id="v-table"></table></div>
     </div>
+    <div class="card" id="v-recat" hidden></div>
     <div class="card" id="v-meal"></div>
     <div class="grid2">
       <div class="card"><div class="card-h"><h2>本月請款：依類別</h2></div><table class="amoeba" id="v-bycat"></table></div>
@@ -4618,7 +4619,64 @@ document.addEventListener("click",ev=>{
   if(desc!==oldDesc){if(r.descFrom==null)r.descFrom=oldDesc;r.desc=desc;r.descBy=by;r.descAt=Date.now();
     const a=r.appId&&AREQ.find(x=>x.id===r.appId);if(a&&a.pre&&(a.desc||"")===oldDesc){a.desc=desc;saveAREQ()}}   // 先支後審建立的申請，說明跟著改
   saveVault();VCE=null;renderVault();toast("已更新")});
+/* ---- 2026-12-13 舊紀錄類別整理：把舊類別名稱、以及記在「其他雜支」的紀錄改成新類別 ----
+   範圍：零用金庫支出＋現金流水帳支出，預設 authStart（2026-12）起；可勾選包含更早。
+   建議 recatSuggest()：小水／高額水→飲水；非常態人事支出→支援人力／加班費／專案獎金（看說明）；舊「日常消耗品支出」等依說明關鍵字；其他雜支依說明關鍵字（薪水→常態人事薪資、加班→加班費、獎金→專案獎金、器材類→器材費用）。
+   套用：改 cat（零用金庫有連結申請 appId 的一併改申請的 cat）；改成不計預算的類別（固定費用、日常消耗品、餐費）時，移除這筆的預算扣款（auth）與先支出申請（申請改為「已取消」），預算額度還回去。
+   損益科目會跟著新類別改（畫面列出 舊科目 → 新科目）。 */
+let RECAT_OLD=false,RECAT_SEL={};
+const VM_ACC=c=>(VAULT_MAP[c]||["其他營運費用","其他雜支"])[1];
+function recatSuggest(cat,desc){const d=String(desc||"");
+  if(cat==="日常消耗品｜小水"||cat==="日常消耗品｜高額水")return "日常消耗品｜飲水";
+  if(cat==="美編文宣支出")return "行銷支出";if(cat==="其他")return "其他雜支";if(cat==="電信費")return "固定費用｜電信費";
+  if(cat==="水電費"||cat==="固定費用｜水電費")return /水費|自來水/.test(d)?"固定費用｜水費":"固定費用｜電費";
+  if(cat==="固定費用｜租金／管理費／二代健保／稅金／車位租金")return /管理/.test(d)?"固定費用｜管理費":/健保/.test(d)?"固定費用｜二代健保":/稅/.test(d)?"固定費用｜稅金":/車位/.test(d)?"固定費用｜車位租金":"固定費用｜租金";
+  if(cat==="非常態人事支出")return /加班/.test(d)?"非常態人事｜加班費":/獎金/.test(d)?"非常態人事｜專案獎金":"非常態人事｜支援人力";
+  if(cat==="日常消耗品支出"||cat==="清潔耗材支出"){
+    if(/牛奶/.test(d))return "日常消耗品｜牛奶";if(/藥/.test(d))return "日常消耗品｜藥品";if(/文具|紙|筆|膠帶|釘/.test(d))return "日常消耗品｜文具";
+    if(/地墊|芳香/.test(d))return "日常消耗品｜地墊／芳香劑";if(/衛生紙|垃圾袋|清潔|洗/.test(d)||cat==="清潔耗材支出")return "日常消耗品｜衛生紙／垃圾袋／清潔用品";if(/水/.test(d))return "日常消耗品｜飲水";return ""}
+  if(cat==="其他雜支"){
+    if(/薪水|薪資/.test(d))return "固定費用｜常態人事薪資";if(/加班/.test(d))return "非常態人事｜加班費";if(/獎金/.test(d))return "非常態人事｜專案獎金";
+    if(/器材|筆電|電腦|滑鼠|鍵盤|螢幕|線材|HDMI|撲克|籌碼|桌布/i.test(d))return "器材費用";if(/維修|修理/.test(d))return "場館設備維修";if(/文宣|廣告|海報|行銷/.test(d))return "行銷支出";return ""}
+  return ""}
+function recatRows(){let cl=[];try{cl=CASH}catch(e){}const from=RECAT_OLD?"":authStart(),out=[];
+  const need=(c,ok)=>c&&((c==="其他雜支"&&!ok)||!VCATS2.includes(c))&&c!=="常態人事薪資";
+  vault.forEach(e=>{if(e.kind!=="out"||e.auto||!need(e.cat,e.catOk)||(e.date||"")<from)return;out.push({src:"v",id:e.id,date:e.date,desc:e.desc||"",amt:num(e.amt),cat:e.cat,req:e.req||"",sug:recatSuggest(e.cat,e.desc)})});
+  cl.forEach(c=>{if(c.kind!=="out"||!need(c.cat,c.catOk)||(c.date||"")<from)return;out.push({src:"c",id:c.id,date:c.date,desc:c.desc||"",amt:num(c.amt),cat:c.cat,req:c.by||"",sug:recatSuggest(c.cat,c.desc)})});
+  return out.sort((a,b)=>(b.date||"").localeCompare(a.date||""))}
+function renderRecat(){const el=$("v-recat");if(!el)return;const R=recatRows();
+  if(!R.length&&!RECAT_OLD){el.hidden=true;return}el.hidden=false;
+  R.forEach(r=>{const k=r.src+":"+r.id;if(!(k in RECAT_SEL))RECAT_SEL[k]={to:r.sug,on:!!r.sug}});
+  const sel=r=>{const k=r.src+":"+r.id,S=RECAT_SEL[k];return `<select class="in" data-rcto="${k}" style="width:auto;max-width:230px"><option value=""${S.to?"":" selected"}>保留不改</option>${VCAT_TREE.map(([g,L])=>`<optgroup label="${esc(g)}">${L.filter(([l,v])=>r.src!=="c"||v!=="固定費用｜常態人事薪資").map(([l,v])=>`<option value="${esc(v)}"${v===S.to?" selected":""}>${esc(l)}</option>`).join("")}</optgroup>`).join("")}</select>`};
+  const nOn=R.filter(r=>{const S=RECAT_SEL[r.src+":"+r.id];return S.on&&S.to}).length;
+  el.innerHTML=`<div class="card-h"><h2>類別整理 <span class="sub">舊類別名稱、記在「其他雜支」的紀錄，改成新的類別（${R.length} 筆）</span></h2><span class="spacer"></span>
+      <label class="chk"><input type="checkbox" id="rc-old"${RECAT_OLD?" checked":""}> 包含 ${authStart().replace("-"," 年 ")} 月以前</label>
+      <button class="btn primary" type="button" id="rc-apply"${nOn?"":" disabled"}>套用勾選的 ${nOn} 筆</button></div>
+    <div class="tbl-wrap"><table class="hist" style="min-width:980px"><thead><tr><th></th><th>日期</th><th>來源</th><th style="text-align:left">項目說明</th><th>請款人</th><th>金額</th><th style="text-align:left">目前類別</th><th style="text-align:left">改成</th><th style="text-align:left">損益科目</th></tr></thead><tbody>
+    ${R.map(r=>{const k=r.src+":"+r.id,S=RECAT_SEL[k],a0=VM_ACC(r.cat),a1=S.to?VM_ACC(S.to):"";return `<tr><td><input type="checkbox" data-rcon="${k}"${S.on&&S.to?" checked":""}${S.to?"":" disabled"}></td><td>${esc((r.date||"").slice(5).replace("-","/"))}</td><td style="font-family:var(--f-body)">${r.src==="v"?"零用金庫":"現金流水帳"}</td>
+      <td style="text-align:left;font-family:var(--f-body)">${esc(r.desc)||'<span class="mut">（沒有說明）</span>'}</td><td style="font-family:var(--f-body)">${esc(r.req)}</td><td>${fmt(r.amt)}</td>
+      <td style="text-align:left;font-family:var(--f-body)">${esc(String(r.cat).replace("｜","・"))}${VCATS2.includes(r.cat)?"":' <span class="tag">舊</span>'}</td><td style="text-align:left;white-space:nowrap">${sel(r)}${r.cat==="其他雜支"?` <button type="button" class="btn sm" data-rckeep="${k}" title="確認就是其他雜支，不再列出">就是其他雜支</button>`:""}</td>
+      <td style="text-align:left;font-family:var(--f-body);font-size:12.5px">${a1&&a1!==a0?`${esc(a0)} → <b style="color:#b45309">${esc(a1)}</b>`:`<span class="mut">${esc(a0)}${a1?"（不變）":""}</span>`}</td></tr>`}).join("")||`<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:16px">沒有需要整理的紀錄</td></tr>`}</tbody></table></div>
+    <p class="note">系統先依說明文字帶入建議，請逐筆確認，沒把握的選「保留不改」；確定就是其他雜支的，按「就是其他雜支」就不會再列出。改成固定費用、日常消耗品、餐費這些不計預算的類別時，這筆原本扣的職位預算會還回去，先支出的待審核申請會自動取消。損益科目會跟著新類別改。</p>`}
+document.addEventListener("change",e=>{const t=e.target;
+  if(t.id==="rc-old"){RECAT_OLD=t.checked;renderRecat();return}
+  if(t.dataset&&t.dataset.rcto){const S=RECAT_SEL[t.dataset.rcto];S.to=t.value;S.on=!!t.value;renderRecat();return}
+  if(t.dataset&&t.dataset.rcon){const S=RECAT_SEL[t.dataset.rcon];S.on=t.checked;renderRecat()}});
+document.addEventListener("click",e=>{const kb=e.target.closest&&e.target.closest("[data-rckeep]");if(!kb)return;const [src,id]=kb.dataset.rckeep.split(":");
+  let cl=[];try{cl=CASH}catch(x){}const o=src==="v"?vault.find(x=>x.id===id):cl.find(x=>x.id===id);if(!o)return;o.catOk=true;if(src==="v")saveVault();else saveCASH();renderRecat();toast("已確認，這筆保留在其他雜支")});
+document.addEventListener("click",e=>{if(e.target.id!=="rc-apply")return;const b=e.target;
+  const L=recatRows().filter(r=>{const S=RECAT_SEL[r.src+":"+r.id];return S&&S.on&&S.to&&S.to!==r.cat});if(!L.length)return;
+  if(!b.dataset.armed){b.dataset.armed="1";b.textContent=`確定改 ${L.length} 筆？`;setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;renderRecat()}},3000);return}
+  let nv=0,nc=0,nfree=0;const now=Date.now();
+  L.forEach(r=>{const to=RECAT_SEL[r.src+":"+r.id].to;
+    if(r.src==="v"){const e=vault.find(x=>x.id===r.id);if(!e)return;e.cat=to;if(hasPer(to)&&!e.perM)e.perM=vPerDef(to,e.date);if(!hasPer(to))delete e.perM;
+      const a=e.appId&&AREQ.find(x=>x.id===e.appId);if(a)Object.assign(a,{cat:to,updatedAt:now});
+      if(noBud(to)&&(e.auth||e.appId)){delete e.auth;if(a&&a.pre&&appStatus(a)!=="已核准"){Object.assign(a,{status:"已取消",note:`類別改為${catLbl(to)}，不需審核`,updatedAt:now})}delete e.appId;nfree++}nv++}
+    else{let cl=[];try{cl=CASH}catch(x){}const c=cl.find(x=>x.id===r.id);if(!c)return;c.cat=to;if(isFixCat(to)&&!c.perM)c.perM=vPerDef(to,c.date);nc++}});
+  if(nv){saveVault();saveAREQ()}if(nc){saveCASH();try{syncCashFix()}catch(x){}}
+  CACHE=null;RECAT_SEL={};renderVault();toast(`已改 ${nv+nc} 筆類別${nfree?`，其中 ${nfree} 筆不再扣預算`:""}`)});
 function renderVault(){
+  try{renderRecat()}catch(e){console.error(e)}
   const {list,bal}=vaultCalc();
   const m=$("v-month").value||todayISO().slice(0,7);const who=$("v-who").value||"";
   const names=[...new Set(vault.map(e=>e.req).filter(Boolean))];
