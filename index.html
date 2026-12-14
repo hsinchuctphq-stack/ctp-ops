@@ -747,6 +747,11 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
 .s-lv{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:99px;padding:1px 8px 1px 6px;white-space:nowrap;align-self:center}
 .s-lv i,.lv-key i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .s-head{display:flex;flex-direction:column;align-items:center;gap:3px;align-self:center;min-width:44px}
+.s-drag{border:0;background:none;color:var(--muted);font-size:16px;line-height:1;padding:2px 6px;border-radius:5px;cursor:grab;touch-action:none;user-select:none}
+.s-drag:hover{background:rgba(0,0,0,.06);color:var(--ink-2)}.s-drag:disabled{display:none}
+.sess.s-dragging{opacity:.85;box-shadow:0 8px 24px rgba(0,0,0,.18);outline:2px dashed var(--muted);position:relative;z-index:5}
+body.s-dragmode,body.s-dragmode *{cursor:grabbing!important;user-select:none!important}
+@media print{.s-drag{display:none}}
 .s-head .s-lv{font-size:11px;padding:0 6px 0 5px}
 .lv-key{display:inline-flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--ink-2);font-weight:400;margin-left:8px}
 .lv-key span{display:inline-flex;align-items:center;gap:5px}
@@ -1946,7 +1951,7 @@ function renderSessions(){
     const open=openDisc.has(s.id)||dsum>0;
     return `<div class="sess ${s.shift==="晚"?"late":s.shift==="跨"?"cross":""} ${lvOf(s).c}" data-sid="${s.id}">
       <div class="sess-row">
-        <span class="s-head"><span class="s-idx">${i+1}</span>${lvTag(s)}</span>
+        <span class="s-head"><button type="button" class="s-drag" data-drag="${i}" title="按住拖移，調整場次順序" aria-label="拖移調整第 ${i+1} 場的順序">⠿</button><span class="s-idx">${i+1}</span>${lvTag(s)}</span>
         <div class="f"><span>班別</span>${segS(b+".shift",s.shift)}</div>
         <label class="f w-type"><span>類型</span><select class="in" data-k="${b}.type" data-rebuild="1">${Object.entries(TYPE).map(([k,v])=>`<option value="${k}"${s.type===k?" selected":""}>${v}</option>`).join("")}</select></label>
         ${isMTT(s.type)?`<label class="f w-name"><span>賽事名稱</span>${txtIn(b+".name",s.name,"選擇或輸入",'list="dl-names"')}</label>`:""}
@@ -1977,6 +1982,30 @@ function renderSessions(){
       <div class="s-out" data-out="${i}"></div>
     </div>`}).join("");
 }
+/* 2026-12-14 場次拖移排序：按住場次編號上方的 ⠿ 拖到想要的位置放開（滑鼠、觸控都可以）；月結鎖定時按鈕會被停用 */
+(()=>{let G=null,raf=0;
+  const cards=()=>[...$("sess-list").querySelectorAll(".sess[data-sid]")];
+  function move(y){if(!G)return;const list=$("sess-list"),me=G.el;
+    for(const c of cards()){if(c===me)continue;const r=c.getBoundingClientRect(),mid=r.top+r.height/2;
+      const before=me.compareDocumentPosition(c)&Node.DOCUMENT_POSITION_PRECEDING;
+      if(before&&y<mid){list.insertBefore(me,c);break}
+      if(!before&&y>mid){list.insertBefore(me,c.nextSibling)}}}
+  function scroll(){if(!G)return;const h=window.innerHeight,y=G.y;const d=y<70?-(70-y)/4:y>h-70?(y-(h-70))/4:0;if(d){window.scrollBy(0,d);move(y)}raf=requestAnimationFrame(scroll)}
+  document.addEventListener("pointerdown",e=>{const h=e.target.closest&&e.target.closest(".s-drag");if(!h||h.disabled||e.button>0)return;
+    const el=h.closest(".sess");if(!el||lockedM(D.date))return;e.preventDefault();
+    const r=el.getBoundingClientRect();G={el,id:el.dataset.sid,from:D.sessions.findIndex(x=>x.id===el.dataset.sid),off:e.clientY-r.top,y:e.clientY,pid:e.pointerId};
+    try{h.setPointerCapture(e.pointerId)}catch(x){}el.classList.add("s-dragging");document.body.classList.add("s-dragmode");raf=requestAnimationFrame(scroll)});
+  document.addEventListener("pointermove",e=>{if(!G||e.pointerId!==G.pid)return;e.preventDefault();G.y=e.clientY;move(e.clientY)},{passive:false});
+  function end(e){if(!G||(e&&e.pointerId!==G.pid))return;cancelAnimationFrame(raf);const g=G;G=null;
+    g.el.classList.remove("s-dragging");document.body.classList.remove("s-dragmode");
+    const order=cards().map(c=>c.dataset.sid),to=order.indexOf(g.id);
+    if(to<0||to===g.from||g.from<0){renderSessions();refresh();return}
+    const before=D.sessions.slice(),byId=new Map(D.sessions.map(x=>[x.id,x]));
+    D.sessions=order.map(id=>byId.get(id)).filter(Boolean).concat(D.sessions.filter(x=>!order.includes(x.id)));
+    renderSessions();refresh();save();
+    toast(`已把第 ${g.from+1} 場移到第 ${to+1} 場`,()=>{D.sessions=before;renderSessions();refresh();save()})}
+  document.addEventListener("pointerup",end);document.addEventListener("pointercancel",end);
+})();
 let SUPN=null;   // 歷史日報出現過的支援人員姓名（只在第一次或雲端有新資料時掃描全部日報）
 function fillSupportList(){
   if(!SUPN){SUPN=new Set();try{store.days().forEach(x=>{const d=store.get("day:"+x);(d&&d.support||[]).forEach(r=>{if((r.who||"").trim())SUPN.add(r.who.trim())})})}catch(e){}}
