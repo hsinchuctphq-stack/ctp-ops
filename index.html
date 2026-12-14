@@ -211,6 +211,11 @@ textarea.in{height:auto;min-height:74px;resize:vertical;line-height:1.5}
 .amoeba th:first-child{text-align:left}
 .amoeba th.e{color:var(--early)}.amoeba th.l{color:var(--late)}
 .amoeba td.v{text-align:right;font:600 15px var(--f-num)}
+#am-body .am-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px;margin:6px 0 16px}
+#am-body h3{font-size:15px;margin:0 0 6px}#am-body .am-kpi{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 14px}
+#am-body .am-kpi div{background:var(--head);border-radius:8px;padding:8px 12px;min-width:150px}#am-body .am-kpi b{display:block;font:700 20px var(--f-num)}
+#am-body .am-kpi small{color:var(--muted)}#am-day td,#am-day th{white-space:nowrap}#am-day .t{background:#eef5fd}#am-day .m{background:#fff6d4}
+#am-day tr.chk-bad td{background:#fef2f2}.am-quick{display:inline-flex;gap:4px;flex-wrap:wrap}
 #hist .hcol-t{background:#eef5fd}#hist .hcol-m{background:#fff6d4}
 .dist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .dist span{font:12px var(--f-num);background:var(--head);border-radius:5px;padding:3px 8px}
@@ -883,6 +888,7 @@ body.s-dragmode,body.s-dragmode *{cursor:grabbing!important;user-select:none!imp
       <button class="tab" role="tab" data-view="credit" aria-selected="false">掛帳</button>
       <button class="tab" role="tab" data-view="err" aria-selected="false">錯帳分析</button>
       <button class="tab" role="tab" data-view="history" aria-selected="false">歷史紀錄</button>
+      <button class="tab" role="tab" data-view="amo" aria-selected="false">阿米巴核查</button>
       <button class="tab" role="tab" data-view="mem" aria-selected="false">新會員</button>
       <button class="tab" role="tab" data-view="sched" aria-selected="false">班表／找支援</button>
       <button class="tab" role="tab" data-view="jp" aria-selected="false">大祕寶</button>
@@ -1038,6 +1044,19 @@ body.s-dragmode,body.s-dragmode *{cursor:grabbing!important;user-select:none!imp
   </section>
 
   <!-- ========== 歷史紀錄 ========== -->
+  <section id="view-amo" hidden>
+    <div class="card">
+      <div class="card-h" style="flex-wrap:wrap;gap:8px">
+        <h2>阿米巴核查 <span class="sub">依日報自動彙整・限時賽與錦標賽（MTT）分開</span></h2>
+        <span class="spacer"></span>
+        <label class="f" style="flex-direction:row;align-items:center;gap:6px"><span>從</span><input type="date" class="in" id="am-from" style="width:150px"></label>
+        <label class="f" style="flex-direction:row;align-items:center;gap:6px"><span>到</span><input type="date" class="in" id="am-to" style="width:150px"></label>
+        <span class="am-quick"><button class="btn sm" type="button" data-amq="today">今天</button><button class="btn sm" type="button" data-amq="7">近 7 天</button><button class="btn sm" type="button" data-amq="week">本週</button><button class="btn sm" type="button" data-amq="month">本月</button><button class="btn sm" type="button" data-amq="prev">上月</button></span>
+        <button class="btn" type="button" id="am-csv">匯出 CSV</button>
+      </div>
+      <div id="am-body"></div>
+    </div>
+  </section>
   <section id="view-history" hidden>
     <div class="card">
       <div class="card-h">
@@ -2355,6 +2374,57 @@ $("hist").addEventListener("click",e=>{
   }
 });
 $("h-month").addEventListener("change",renderHistory);
+/* 2026-12-14 阿米巴核查：選日期區間，彙整阿米巴（限時賽 R.AT）與錦標賽服務費（MTT，R.AM），並逐日列出；核對 早＋跨＋晚行政費 ＝ 限時＋錦標賽 */
+const AMQ={from:"",to:""};
+function amRange(){const t=todayISO();if(!AMQ.to)AMQ.to=t;if(!AMQ.from)AMQ.from=t.slice(0,8)+"01";if(AMQ.from>AMQ.to){const x=AMQ.from;AMQ.from=AMQ.to;AMQ.to=x}return [AMQ.from,AMQ.to]}
+function amData(){const [f,t]=amRange();const list=store.days().filter(x=>x>=f&&x<=t).sort().map(loadDay);
+  const z=()=>({t:[0,0,0,0],fee:0,disc:0,tk:0,meal:0,support:0,n:0,heads:0}),S={AT:{早:z(),跨:z(),晚:z()},AM:{早:z(),跨:z(),晚:z()},dist:{}};
+  const rows=list.map(d=>{const R=compute(d);["AT","AM"].forEach(g=>["早","跨","晚"].forEach(k=>{const a=S[g][k],b=R[g][k];a.t=a.t.map((v,i)=>v+b.t[i]);["fee","disc","tk","meal","support","n","heads"].forEach(x=>a[x]+=b[x])}));
+    Object.entries(R.dist).forEach(([l,n])=>S.dist[l]=(S.dist[l]||0)+n);
+    const sm=(g,x)=>["早","跨","晚"].reduce((a,k)=>a+R[g][k][x],0);
+    return {d,R,tN:R.AT.早.t.concat(R.AT.跨.t,R.AT.晚.t).reduce((a,b)=>a+b,0),fe:R.AT.早.fee,fx:R.AT.跨.fee,fl:R.AT.晚.fee,ft:sm("AT","fee"),disc:sm("AT","disc"),tk:sm("AT","tk"),meal:sm("AT","meal"),sup:sm("AT","support"),
+      mN:sm("AM","n"),mH:sm("AM","heads"),mf:sm("AM","fee"),md:sm("AM","disc"),mt:sm("AM","tk"),all:R.A.早.fee+R.A.跨.fee+R.A.晚.fee}});
+  return {f,t,list,rows,S}}
+function amTbl(A,kind){const cross=["fee","disc","tk","meal","support","n"].some(k=>A.跨[k])||A.跨.t.some(x=>x);const SH=cross?["早","跨","晚"]:["早","晚"];
+  const tot=(k,i)=>SH.reduce((a,x)=>a+(i==null?A[x][k]:A[x][k][i]),0),th=`<tr><th>項目</th>${SH.map(k=>`<th class="${{早:"e",跨:"x",晚:"l"}[k]}">${k}班</th>`).join("")}<th>合計</th></tr>`;
+  if(kind==="m")return th+[["場次","n",0],["人次","heads",0],["服務費總額（原價）","fee",1],["優惠與折抵（減項）","disc",1],["活動／公關票券（非獎池）","tk",1]]
+      .map(([n,k,f])=>`<tr><td>${k==="fee"?`<b>${n}</b>`:n}</td>${SH.map(x=>`<td class="v">${f?fmt(A[x][k]):A[x][k]}</td>`).join("")}<td class="v">${k==="fee"?`<b>${fmt(tot(k))}</b>`:f?fmt(tot(k)):tot(k)}</td></tr>`).join("");
+  return th+["大眾場次 1,200–3,400","中階場次 6,600–11,000","高額 22k–33k","豪客 54k+"].map((n,i)=>`<tr><td>${n}</td>${SH.map(k=>`<td class="v">${A[k].t[i]}</td>`).join("")}<td class="v">${tot("t",i)}</td></tr>`).join("")+
+    [["行政費總額（原價）","fee"],["優惠與折抵（減項）","disc"],["活動／公關票券（非獎池）","tk"],["點餐與公關開銷（支出）","meal"],["人力支援（人事成本）","support"]]
+      .map(([n,k])=>`<tr><td>${k==="fee"?`<b>${n}</b>`:n}</td>${SH.map(x=>`<td class="v">${fmt(A[x][k])}</td>`).join("")}<td class="v">${k==="fee"?`<b>${fmt(tot(k))}</b>`:fmt(tot(k))}</td></tr>`).join("")}
+function renderAmo(){const [f,t]=amRange();$("am-from").value=f;$("am-to").value=t;const X=amData(),{S,rows}=X;const box=$("am-body");
+  if(!rows.length){box.innerHTML=`<div class="empty"><p>${f} ～ ${t} 沒有日報資料。</p></div>`;return}
+  const T=k=>rows.reduce((a,r)=>a+r[k],0),days=rows.filter(r=>r.R.T.sess).length;
+  const bad=rows.filter(r=>r.all!==r.ft+r.mf).length;
+  const lv=[...new Set([...buys(cfg.tlt),...Object.keys(S.dist).map(Number)])].sort((a,b)=>a-b);
+  box.innerHTML=`<div class="am-kpi"><div><small>區間</small><b>${f.slice(5).replace("-","/")}～${t.slice(5).replace("-","/")}</b><small>${rows.length} 天日報・有場次 ${days} 天</small></div>
+      <div><small>限時行政費（阿米巴）</small><b>${fmt(T("ft"))}</b><small>${T("tN")} 場</small></div>
+      <div><small>錦標賽服務費（MTT）</small><b>${fmt(T("mf"))}</b><small>${T("mN")} 場・${fmt(T("mH"))} 人次</small></div>
+      <div><small>行政費＋服務費合計</small><b>${fmt(T("all"))}</b><small>${bad?`<span class="bad">${bad} 天對不上</span>`:"✓ 每天都對得上"}</small></div></div>
+    <div class="am-grid"><div><h3>阿米巴（限時賽）</h3><div class="tbl-wrap"><table class="amoeba">${amTbl(S.AT)}</table></div>
+      <div class="dist">${lv.map(l=>`<span class="${S.dist[l]?"":"zero"}">${l.toLocaleString("en-US")}<b>${S.dist[l]||0}</b></span>`).join("")}</div></div>
+      <div><h3>錦標賽服務費（MTT）</h3><div class="tbl-wrap"><table class="amoeba">${S.AM.早.n+S.AM.跨.n+S.AM.晚.n?amTbl(S.AM,"m"):`<tr><td style="color:var(--muted)">這段期間沒有錦標賽（MTT）場次</td></tr>`}</table></div></div></div>
+    <h3>逐日明細 <small style="font-weight:400;color:var(--muted)">核對：全部行政費（含 MTT）＝ 限時行政費 ＋ 錦標賽服務費；對不上的列會變紅。藍底＝阿米巴（限時賽），黃底＝錦標賽</small></h3>
+    <div class="tbl-wrap"><table class="hist" id="am-day"><thead><tr><th>日期</th><th class="t">限時場次</th><th class="t">早班行政費</th>${T("fx")?`<th class="t">跨班行政費</th>`:""}<th class="t">晚班行政費</th><th class="t"><b>限時行政費</b></th><th class="t">優惠與折抵</th><th class="t">活動／公關票券</th><th class="t">點餐與公關</th><th class="t">人力支援</th>
+      <th class="m">MTT 場次</th><th class="m">MTT 人次</th><th class="m"><b>錦標賽服務費</b></th><th class="m">MTT 優惠</th><th>全部行政費<br><small>（含 MTT）</small></th><th>核對</th><th></th></tr></thead><tbody>
+    ${rows.map(r=>{const ok=r.all===r.ft+r.mf;return `<tr class="${ok?"":"chk-bad"}"><td>${r.d.date.slice(5).replace("-","/")} ${wdOf(r.d.date)}</td><td class="t">${r.tN}</td><td class="t">${fmt(r.fe)}</td>${T("fx")?`<td class="t">${r.fx?fmt(r.fx):""}</td>`:""}<td class="t">${fmt(r.fl)}</td><td class="t"><b>${fmt(r.ft)}</b></td><td class="t">${r.disc?fmt(r.disc):""}</td><td class="t">${r.tk?fmt(r.tk):""}</td><td class="t">${r.meal?fmt(r.meal):""}</td><td class="t">${r.sup?fmt(r.sup):""}</td>
+      <td class="m">${r.mN||""}</td><td class="m">${r.mH?fmt(r.mH):""}</td><td class="m"><b>${r.mf?fmt(r.mf):""}</b></td><td class="m">${r.md?fmt(r.md):""}</td><td>${fmt(r.all)}</td><td class="${ok?"ok":"bad"}">${ok?"✓":"差 "+fmt(r.all-r.ft-r.mf)}</td><td class="act"><button class="btn sm" type="button" data-amopen="${r.d.date}">開啟</button></td></tr>`}).join("")}</tbody>
+    <tfoot><tr><td>合計（${rows.length} 天）</td><td class="t">${T("tN")}</td><td class="t">${fmt(T("fe"))}</td>${T("fx")?`<td class="t">${fmt(T("fx"))}</td>`:""}<td class="t">${fmt(T("fl"))}</td><td class="t"><b>${fmt(T("ft"))}</b></td><td class="t">${fmt(T("disc"))}</td><td class="t">${fmt(T("tk"))}</td><td class="t">${fmt(T("meal"))}</td><td class="t">${fmt(T("sup"))}</td>
+      <td class="m">${T("mN")}</td><td class="m">${fmt(T("mH"))}</td><td class="m"><b>${fmt(T("mf"))}</b></td><td class="m">${fmt(T("md"))}</td><td>${fmt(T("all"))}</td><td class="${bad?"bad":"ok"}">${bad?bad+" 天不符":"✓"}</td><td></td></tr></tfoot></table></div>`}
+["am-from","am-to"].forEach(id=>$(id).addEventListener("change",()=>{AMQ.from=$("am-from").value;AMQ.to=$("am-to").value;renderAmo()}));
+document.addEventListener("click",e=>{const q=e.target.closest&&e.target.closest("[data-amq]");
+  if(q){const t=todayISO(),dt=x=>new Date(x+"T00:00:00"),iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),k=q.dataset.amq;
+    if(k==="today"){AMQ.from=AMQ.to=t}else if(k==="7"){const d=dt(t);d.setDate(d.getDate()-6);AMQ.from=iso(d);AMQ.to=t}
+    else if(k==="week"){const d=dt(t);d.setDate(d.getDate()-((d.getDay()+6)%7));AMQ.from=iso(d);AMQ.to=t}
+    else if(k==="month"){AMQ.from=t.slice(0,8)+"01";AMQ.to=t}
+    else if(k==="prev"){const d=dt(t.slice(0,8)+"01");d.setDate(0);AMQ.to=iso(d);AMQ.from=AMQ.to.slice(0,8)+"01"}
+    renderAmo();return}
+  const o=e.target.closest&&e.target.closest("[data-amopen]");if(o){goDate(o.dataset.amopen);showView("day")}});
+$("am-csv").addEventListener("click",()=>{const X=amData();if(!X.rows.length){toast("這段期間沒有資料");return}
+  const q=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+  const H=["日期","星期","限時場次","大眾","中階","高額","豪客","早班行政費","跨班行政費","晚班行政費","限時行政費","優惠與折抵","活動／公關票券","點餐與公關","人力支援","MTT場次","MTT人次","錦標賽服務費","MTT優惠","原本行政費合計","核對差額"];
+  const rows=X.rows.map(r=>{const tt=[0,1,2,3].map(i=>r.R.AT.早.t[i]+r.R.AT.跨.t[i]+r.R.AT.晚.t[i]);return [r.d.date,wdOf(r.d.date),r.tN,...tt,r.fe,r.fx,r.fl,r.ft,r.disc,r.tk,r.meal,r.sup,r.mN,r.mH,r.mf,r.md,r.all,r.all-r.ft-r.mf].map(q).join(",")});
+  download(`阿米巴核查_${X.f}_${X.t}.csv`,"\ufeff"+[H.join(","),...rows].join("\r\n"),"text/csv")});
 $("h-csv").addEventListener("click",()=>{
   const m=$("h-month").value;const list=store.days().filter(x=>x.startsWith(m)).map(loadDay);
   if(!list.length){toast("這個月沒有資料");return}
@@ -6468,8 +6538,8 @@ function showView(v){
   $("view-finlock").hidden=true;
   if(v==="funds"){v="cfs";setTimeout(()=>{const w=$("fd-wrap");w&&!w.hidden&&w.scrollIntoView({block:"start"})},80)}   // 2026-12-16 資金與月結已併入現金流量表頁   // 2026-12-08 沒有權限的頁面一律回今日報表
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.view===(v==="sup"?"supay":v)));
-  ["day","history","month","yrep","auth","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","xv","audit","play"].forEach(x=>$("view-"+x).hidden=x!==v);
-  if(v==="xv")renderXV();if(v==="audit")renderAudit();
+  ["day","history","amo","month","yrep","auth","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","xv","audit","play"].forEach(x=>$("view-"+x).hidden=x!==v);
+  if(v==="xv")renderXV();if(v==="audit")renderAudit();if(v==="amo")renderAmo();
   if(v==="fin")renderFin();
   if(v==="mpl")renderMPL();
   if(v==="play"){if(!$("pl-month").value)$("pl-month").value=D.date.slice(0,7);renderPlay()}
