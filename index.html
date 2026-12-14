@@ -796,6 +796,9 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
 .sup-line .sup-ok input{width:18px;height:18px;accent-color:var(--good,#2e7d32)}
 .sup-line.off .sup-ok{border-color:#d97706;color:#b45309;background:#fff7ed}
 .sup-line.off .sf.tot input{color:var(--ink-3,#999);text-decoration:line-through}
+.sup-line .sup-bill{display:flex;align-items:center;gap:6px;padding:4px 10px;border:1px dashed var(--line,#ccd);border-radius:8px;cursor:pointer;font-size:13px;color:var(--ink-2,#555);white-space:nowrap}
+.sup-line .sup-bill input{width:16px;height:16px}
+.sup-line .sup-bill.on{border-style:solid;border-color:#7c3aed;color:#6d28d9;background:#f5f3ff;font-weight:700}
 .sup-pend{margin:2px 0 6px;padding:6px 10px;border-radius:8px;background:#fff7ed;color:#b45309;font-size:13px}
 .sup-line .sup-hint{grid-column:1/-1;font-size:11.5px;color:var(--ink-2);line-height:1.5}
 .sup-line .sup-hint b{font-family:var(--f-num)}
@@ -1833,7 +1836,21 @@ function compute(d){
 let D=loadDay(todayISO());
 let saveTimer=null,dirty=false;
 const openDisc=new Set();
-function persist(){D.updatedAt=Date.now();if(hasContent(D)||store.get("day:"+D.date)){if(!store.set("day:"+D.date,D)){toast("儲存失敗：瀏覽器空間已滿，請到「設定」下載備份後刪除舊資料");return false}}return true}
+/* 2026-12-14 人力支援「歸屬另一館」：日報支援列勾選後 r.billTo＝另一館（zk／zb），存檔時自動在館際代墊帳 xv 產生／更新／移除
+   {id:"sup-"+r.xid, kind:"adv", auto:"sup", dayDate, from:本館, to:billTo, l2:"非常態人事", perM:當月}；只算已「確定扣款」且有金額的列。
+   本館日報照常扣現金（錢是本館付的），損益表的非常態人事由代墊帳移到另一館。 */
+function syncSupXV(d){try{
+  const L=store.get("xv")||[];let ch=false;
+  (d.support||[]).forEach(r=>{if(r.billTo&&!r.xid)r.xid=uid()});
+  const who=(()=>{try{return cfName()}catch(e){return ""}})();
+  const want=(d.support||[]).filter(r=>r.billTo&&r.billTo!==VENUE&&supOn(r)&&num(r.amt)>0).map(r=>({id:"sup-"+r.xid,kind:"adv",auto:"sup",dayDate:d.date,date:d.date,from:VENUE,to:r.billTo,amt:num(r.amt),
+    item:`人力支援：${r.who||"支援人員"}（${r.shift||""}班）`,l2:"非常態人事",perM:d.date.slice(0,7),note:"日報勾選「歸屬"+XV_VN[r.billTo]+"」自動產生"}));
+  const keep=new Set(want.map(w=>w.id));
+  for(let i=L.length-1;i>=0;i--){const x=L[i];if(x.auto==="sup"&&x.dayDate===d.date&&x.from===VENUE&&!keep.has(x.id)){L.splice(i,1);ch=true}}
+  want.forEach(w=>{const x=L.find(y=>y.id===w.id);if(!x){L.push(Object.assign({at:Date.now(),by:who,cash:{}},w));ch=true}else if(["amt","item","to","date","l2","perM"].some(k=>x[k]!==w[k])){Object.assign(x,w);ch=true}});
+  if(ch){store.set("xv",L);try{CACHE=null}catch(e){}}
+}catch(e){console.error(e)}}
+function persist(){D.updatedAt=Date.now();syncSupXV(D);if(hasContent(D)||store.get("day:"+D.date)){if(!store.set("day:"+D.date,D)){toast("儲存失敗：瀏覽器空間已滿，請到「設定」下載備份後刪除舊資料");return false}}return true}
 function save(){
   dirty=true;setStatus();clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{saveTimer=null;persist();dirty=false;setStatus()},400);
@@ -1932,7 +1949,7 @@ function renderLines(){fillSupportList();
       <label class="sf"><span>② 時數</span><input class="in n dec" data-k="support.${i}.hours" value="${esc(r.hours??"")}" inputmode="decimal" placeholder="小時"></label>
       <label class="sf"><span>③ 車馬費</span><input class="in n" data-k="support.${i}.travel" value="${esc(show(r.travel))}" inputmode="numeric" placeholder="無"></label>
       <label class="sf tot"><span>④ 支付金額</span><input class="in n" data-k="support.${i}.amt" value="${esc(show(r.amt))}" inputmode="numeric" placeholder="自動帶入"></label>
-      <div class="sf sup-sh"><span>班別</span>${segS(`support.${i}.shift`,r.shift)}<label class="sup-ok"><input type="checkbox" data-supok="${i}"${supOn(r)?" checked":""}> <b>確定扣款</b></label></div>
+      <div class="sf sup-sh"><span>班別</span>${segS(`support.${i}.shift`,r.shift)}<label class="sup-ok"><input type="checkbox" data-supok="${i}"${supOn(r)?" checked":""}> <b>確定扣款</b></label><label class="sup-bill${r.billTo?" on":""}" title="這位人員當天的薪資應由${XV_VN[VENUE==="zk"?"zb":"zk"]}負擔：本館照常付現，金額自動記入館際代墊帳"><input type="checkbox" data-supbill="${i}"${r.billTo?" checked":""}> 歸屬${XV_VN[VENUE==="zk"?"zb":"zk"]}</label></div>
       <button type="button" class="icon-x" data-delline="support.${i}" aria-label="刪除">×</button>
       <div class="sup-hint" data-suphint="${i}"></div>
     </div>`).join("")}
@@ -2070,6 +2087,9 @@ day.addEventListener("click",e=>{
 });
 /* 2026-12-12 人力支援「確定扣款」：r.ok===false＝還沒確定，不算進支出／實得／損益；勾選後才扣。舊資料沒有 ok 欄位＝已扣（過去日報數字不變）；新增的列預設未勾 */
 function supOn(r){return r.ok!==false}
+document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||t.dataset.supbill==null)return;const r=D.support[+t.dataset.supbill];if(!r)return;
+  const o=VENUE==="zk"?"zb":"zk";if(t.checked)r.billTo=o;else delete r.billTo;t.closest(".sup-bill").classList.toggle("on",t.checked);refresh();save();
+  toast(t.checked?`${r.who||"支援人員"} 的薪資歸屬${XV_VN[o]}：${supOn(r)?"已記入館際代墊帳":"勾「確定扣款」後會記入館際代墊帳"}`:`已取消歸屬${XV_VN[o]}，館際代墊帳的這筆會移除`)});
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||t.dataset.supok==null||typeof D==="undefined")return;const r=D.support[+t.dataset.supok];if(!r)return;
   r.ok=t.checked;refresh();save();toast(t.checked?`已確定扣款：${r.who||"支援人員"} ${fmt(num(r.amt))}`:`已取消扣款：${r.who||"支援人員"}（不計入支出）`)});
 const newLine=k=>({mem:{id:uid(),mid:"",fee:true,ticket:true,note:""},errs:{id:uid(),shift:"晚",sess:"",who:"",type:"",amt:"",note:""},oth:{item:"",amt:""},support:{who:"",shift:"晚",hours:"",rate:"",travel:"",amt:"",ok:false},daily:{item:"",amt:""},meal:{item:"",shift:"早",amt:""},ref:{who:"",shift:"早",amt:""},petty:{who:"",amt:""},play:{who:"",sess:"",pl:""}}[k]);
@@ -5937,7 +5957,7 @@ function renderXV(){const box=$("xv-body");if(!box)return;const L=xvList().slice
       <td style="text-align:left;font-family:var(--f-body)">${x.kind==="adv"?`<b>${XV_VN[x.from]}</b> 先付 <b>${XV_VN[x.to]}</b> 的費用${x.item?"："+esc(x.item):""}`:`<b>${XV_VN[x.from]}</b> 還給 <b>${XV_VN[x.to]}</b>（${esc(x.pay||"")}）`}${x.note?`<div class="mut" style="font-size:12px">${esc(x.note)}</div>`:""}</td>
       <td style="text-align:left;font-family:var(--f-body);font-size:12.5px">${x.kind==="adv"?(x.l2?`${esc(x.l2)}・${+String(x.perM||x.date).slice(5,7)} 月`:'<span class="mut">不調整損益</span>'):myCash}</td>
       <td class="r"><b>${fmt(a)}</b></td><td class="r ${run?"":"ok"}">${run>0?"竹北欠 "+fmt(run):run<0?"竹科欠 "+fmt(-run):"結清"}</td><td style="font-size:12px;color:var(--muted);font-family:var(--f-body)">${esc(x.by||"")}</td>
-      <td>${ed?`<button type="button" class="icon-x" data-xvdel="${x.id}" aria-label="刪除">×</button>`:""}</td></tr>`}).reverse().join("");
+      <td>${ed&&!x.auto?`<button type="button" class="icon-x" data-xvdel="${x.id}" aria-label="刪除">×</button>`:x.auto?'<span class="tag" title="在日報人力支援取消「歸屬」就會移除">日報</span>':""}</td></tr>`}).reverse().join("");
   const accOpts=`<option value="">不調整損益（只記往來）</option>`+Object.keys(XV_L1).map(k=>`<option${k==="正職薪資"?" selected":""}>${esc(k)}</option>`).join("");
   const form=ed?`<div class="seg seg3" style="margin:6px 0 8px"><button type="button" data-xvk="adv" class="${XVK==="adv"?"on o":""}">代墊</button><button type="button" data-xvk="rep" class="${XVK==="rep"?"on o":""}">還款</button></div>
     <div class="v-form">
