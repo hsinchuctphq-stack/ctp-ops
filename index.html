@@ -799,6 +799,9 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
 .sup-line .sup-bill{display:flex;align-items:center;gap:6px;padding:4px 10px;border:1px dashed var(--line,#ccd);border-radius:8px;cursor:pointer;font-size:13px;color:var(--ink-2,#555);white-space:nowrap}
 .sup-line .sup-bill input{width:16px;height:16px}
 .sup-line .sup-bill.on{border-style:solid;border-color:#7c3aed;color:#6d28d9;background:#f5f3ff;font-weight:700}
+.pcl{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line,#e5e5e5);border-radius:10px;background:var(--card,#fff)}
+.lockbar{margin:8px 0 12px;padding:10px 14px;border-radius:10px;background:#eef2ff;border:1px solid #c7d2fe;color:#3730a3;font-weight:700}
+#test-banner{position:sticky;top:0;z-index:999;background:#dc2626;color:#fff;text-align:center;font-weight:700;padding:6px 10px;letter-spacing:.05em}
 .sup-pend{margin:2px 0 6px;padding:6px 10px;border-radius:8px;background:#fff7ed;color:#b45309;font-size:13px}
 .sup-line .sup-hint{grid-column:1/-1;font-size:11.5px;color:var(--ink-2);line-height:1.5}
 .sup-line .sup-hint b{font-family:var(--f-num)}
@@ -885,6 +888,7 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
       <button class="tab" role="tab" data-view="year" aria-selected="false">年度損益表</button>
       <button class="tab" role="tab" data-view="cfs" aria-selected="false">現金流量表</button>
       <button class="tab" role="tab" data-view="xv" aria-selected="false">館際代墊</button>
+      <button class="tab" role="tab" data-view="audit" aria-selected="false">異動紀錄</button>
       <button class="tab" role="tab" data-view="tx" aria-selected="false">交易資料</button>
       <button class="tab" role="tab" data-view="events" aria-selected="false">賽事財務</button>
       <button class="tab" role="tab" data-view="month" aria-selected="false">月營收統計</button>
@@ -1440,6 +1444,18 @@ select.in.cl-dst{height:28px!important;padding:0 18px 0 4px!important;font-size:
   </section>
 
   <!-- ================= 現金流量表 ================= -->
+  <!-- ================= 異動紀錄（2026-12-14） ================= -->
+  <section id="view-audit" class="fin" hidden>
+    <h1 class="period-title">異動紀錄 <small>誰、什麼時候、新增／修改／刪除了哪些財務資料（本館）</small></h1>
+    <div class="panel"><div class="v-form" style="margin-bottom:10px">
+      <label class="f" style="width:150px"><span>月份</span><input class="in" type="month" id="au-month"></label>
+      <label class="f" style="width:160px"><span>資料</span><select class="in" id="au-key"></select></label>
+      <label class="f" style="width:120px"><span>動作</span><select class="in" id="au-act"><option value="">全部</option><option>新增</option><option>修改</option><option>刪除</option></select></label>
+      <label class="f" style="width:130px"><span>來源</span><select class="in" id="au-src"><option value="">全部</option><option value="m">手動</option><option value="a">自動同步</option></select></label>
+      <label class="f grow"><span>搜尋</span><input class="in" id="au-q" placeholder="人名、說明、金額…"></label></div>
+      <div id="au-body"></div></div>
+  </section>
+
   <!-- ================= 館際代墊／還款（2026-12-14 獨立成一頁） ================= -->
   <section id="view-xv" class="fin" hidden>
     <h1 class="period-title">館際代墊／還款 <small>竹科、竹北互相代墊的費用與還款；代墊的費用會從付錢的館移到該負擔的館的損益表，兩館看到同一本帳</small></h1>
@@ -1711,7 +1727,16 @@ const isMTT=t=>t==="gtd"||t==="mtt";
 const hasGuar=t=>t==="bd"||t==="gtd";
 const jpOn=s=>!isMTT(s.type)&&s.bj!==false;
 const WD=["週日","週一","週二","週三","週四","週五","週六"];
-const P="ctp-hs:";
+/* 2026-12-14 測試模式：網址加 ?test=1（或放在路徑含 -test 的網站）→ 本機資料、同步狀態、雲端 workspace 都用另一套，和正式資料完全分開 */
+const TEST=(()=>{try{return /[?&]test=1\b/.test(location.search)||/-test(\/|$)/i.test(location.pathname)}catch(e){return false}})();
+const KP=TEST?"ctp-hs-test~":"ctp-hs"+"~";
+/* 2026-12-14 兩館合併（即時）：主畫面在隱藏的 iframe 用 ?calc=1 開同一個系統，資料放在記憶體（父視窗從雲端抓另一館的原始資料給它），
+   不連雲端、不寫本機儲存，用和平常一模一樣的程式算出另一館的月損益，再交回主畫面。 */
+const CALC=(()=>{try{return /[?&]calc=1\b/.test(location.search)&&window.parent!==window&&!!window.parent.__CTP_CALC}catch(e){return false}})();
+const LS=CALC?(()=>{const m=new Map(Object.entries(window.parent.__CTP_CALC.kv||{}));return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:k=>{m.delete(k)},key:i=>[...m.keys()][i]??null,get length(){return m.size}}})():window["local"+"Storage"];
+if(TEST){const tb=()=>{if(document.getElementById("test-banner"))return;document.body.insertAdjacentHTML("afterbegin",'<div id="test-banner">⚠ 測試模式：這裡的資料和正式系統完全分開，可以放心測試。正式系統請把網址的 ?test=1 拿掉。</div>');document.title="【測試】"+document.title};
+  if(document.body)tb();else document.addEventListener("DOMContentLoaded",tb)}
+const P=TEST?"ctp-hs-test:":"ctp-hs:";
 const clone=o=>JSON.parse(JSON.stringify(o));
 const uid=()=>Math.random().toString(36).slice(2,9);
 
@@ -1721,29 +1746,59 @@ const uid=()=>Math.random().toString(36).slice(2,9);
    範圍 scopeOf(k)：shared＝兩館共用（設定 cfg、班表 sched:、活動專案 proj）；fin＝財務（fin:*，fin:xfer 除外，大祕寶頁會寫）；
    cash＝現金帳（cash、cashchk）；data＝其餘（日報、零用金庫、掛帳…）。雲端依「館別 × 範圍」放在不同集合，由安全規則控管誰能讀寫。 */
 const VENUES={zk:"竹科",zb:"竹北"};
-const VENUE=(()=>{try{return localStorage.getItem("ctp-hs~venue")==="zb"?"zb":"zk"}catch(e){return "zk"}})();
+const VENUE=(()=>{try{return LS.getItem(KP+"venue")==="zb"?"zb":"zk"}catch(e){return "zk"}})();
 const VP=VENUE==="zb"?"zb~":"";
 const scopeOf=k=>k==="cfg"||k==="proj"||k==="xv"||k.startsWith("sched:")?"shared":k==="cash"||k==="cashchk"||k==="fin:hq"||k==="fin:recon"||k==="nogl"?"cash":k.startsWith("fin:")&&k!=="fin:xfer"?"fin":"data";
 const physK=k=>scopeOf(k)==="shared"?k:VP+k;
 /* 2026-12-13 館際代墊／還款 store "xv"（共用範圍，兩館同一本帳）：[{id,kind:"adv"|"rep",date,from,to,amt,item,l2,perM,pay,note,by,at,cash:{zk:現金id,zb:現金id}}]
    adv＝from 館先付了 to 館該負擔的費用；rep＝from 館還錢給 to 館。現金方式的還款可在各館現金流水帳各記一筆（付出：現金支出「館際還款」，不進損益；收到：其他收入） */
 const XV_VN={zk:"竹科",zb:"竹北"},XV_CAT="館際還款";
+/* 2026-12-14 月結鎖定：月結後（現金流量表 → 月結作業）那個月所有會影響損益的資料都不能新增、修改、刪除——日報、零用金庫、現金流水帳、交易資料、館際代墊、類別整理。
+   鎖定狀態同時存在 fin:close（財務）與共用設定 cfg.lockM[館][YYYY-MM]＝{at,by}，沒有財務權限的人（例如櫃台）也看得到鎖。解除月結要填原因，會記在異動紀錄。 */
+function lockedM(m,v){m=String(m||"").slice(0,7);if(!/^\d{4}-\d{2}$/.test(m))return false;v=v||VENUE;if(((cfg.lockM||{})[v]||{})[m])return true;
+  if(v!==VENUE)return false;try{return isLocked(m)}catch(e){return false}}
+const lockMsg=m=>`${String(m).slice(0,4)} 年 ${+String(m).slice(5,7)} 月已月結，不能修改（要改請到「現金流量表 → 月結作業」解除月結）`;
+function guardM(...ms){for(const x of ms){if(x&&lockedM(x)){toast(lockMsg(x));return true}}return false}
 const XV_L1={"正職薪資":"固定營業費用","PT 薪資":"固定營業費用","獎金":"固定營業費用","勞健保":"固定營業費用","二代健保":"固定營業費用","租金":"固定營業費用","管理費":"固定營業費用","電費":"固定營業費用","水費":"固定營業費用","電信費":"固定營業費用","非常態人事":"直接營運成本","器材費用":"其他營運費用","耗材":"其他營運費用","活動支出":"其他營運費用","行銷支出":"其他營運費用","其他雜支":"其他營運費用"};
 /* 帳號權限（登入後由雲端 workspace 文件的 acl 算出，存一份在這台電腦，下次開啟先用）：zk／zb＝竹科／竹北，fin＝財務報表，cashV／cashE＝現金帳觀看／輸入 */
 const PERM_NONE={zk:false,zb:false,fin:false,cashV:false,cashE:false,owner:false,name:""};
-let PERM=(()=>{try{const p=JSON.parse(localStorage.getItem("ctp-hs~perm")||"null");if(p)return Object.assign({},PERM_NONE,p)}catch(e){}return Object.assign({},PERM_NONE,{zk:true})})();
+let PERM=(()=>{try{const p=JSON.parse(LS.getItem(KP+"perm")||"null");if(p)return Object.assign({},PERM_NONE,p)}catch(e){}return Object.assign({},PERM_NONE,{zk:true})})();
 const FINV=["fin","ops","mpl","year","bs","tx","events","month","yrep"];   // 2026-12-12 活動專案移到櫃台作業，不需財務權限、不用密碼   // 需要「財務報表」權限的頁面（財務管理選單，現金流量表另計）
-const viewOK=v=>FINV.includes(v)?!!PERM.fin:v==="cfs"||v==="funds"||v==="xv"?!!(PERM.fin||PERM.cashV||PERM.cashE):true;
+const viewOK=v=>FINV.includes(v)?!!PERM.fin:v==="cfs"||v==="funds"||v==="xv"||v==="audit"?!!(PERM.fin||PERM.cashV||PERM.cashE):true;
 
 /* ================= 儲存 ================= */
 let DATAV=0;   // 資料版本：每次存檔或收到雲端修改就 +1，彙整快取（財務、支援人員名單）依此判斷是否要重算
 const store={
-  get(k){try{return JSON.parse(localStorage.getItem(P+physK(k)))}catch(e){return null}},
-  set(k,v){try{localStorage.setItem(P+physK(k),JSON.stringify(v))}catch(e){return false}DATAV++;try{store.hook&&store.hook(k)}catch(e){}return true},
-  del(k){try{localStorage.removeItem(P+physK(k))}catch(e){}DATAV++;try{store.hook&&store.hook(k)}catch(e){}},
-  days(){const out=[],pre=P+VP+"day:";try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre))out.push(k.slice(pre.length))}}catch(e){}return out.sort()}
+  get(k){try{return JSON.parse(LS.getItem(P+physK(k)))}catch(e){return null}},
+  set(k,v){try{LS.setItem(P+physK(k),JSON.stringify(v))}catch(e){return false}DATAV++;try{store.hook&&store.hook(k)}catch(e){}return true},
+  del(k){try{LS.removeItem(P+physK(k))}catch(e){}DATAV++;try{store.hook&&store.hook(k)}catch(e){}},
+  days(){const out=[],pre=P+VP+"day:";try{for(let i=0;i<LS.length;i++){const k=LS.key(i);if(k&&k.startsWith(pre))out.push(k.slice(pre.length))}}catch(e){}return out.sort()}
 };
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+/* 2026-12-14 異動紀錄：本機存檔時比對前後差異，記下 誰、何時、新增／修改／刪除 了什麼（雲端同步拉回來的別人改動不記，由改的人那台記）。
+   每月一個 key「audit:YYYY-MM」（各館自己的資料範圍）；自動同步產生的變更標「自動」；日報只記今天、昨天以外的舊日報被修改。 */
+const AUD_KEYS={vault:"零用金庫",cash:"現金流水帳","fin:tx":"交易資料",xv:"館際代墊",authreq:"請款申請",nogl:"NO哥代管帳","fin:hq":"總會往來帳","fin:xfer":"資金移轉","fin:close":"月結",credit:"掛帳","fin:open":"期初餘額"};
+let AUD_SRC="",AUD_NOTE="";
+const AUD_F={date:"日期",amt:"金額",cat:"類別",desc:"說明",item:"項目",req:"請款人",l1:"大類",l2:"科目",period:"歸屬月份",perM:"歸屬月份",salM:"薪資月份",pay:"付款方式",paydate:"付款日",status:"狀態",approver:"審核人",note:"備註",kind:"類型",from:"從",to:"到",dest:"去向",locked:"月結",who:"人",party:"對象"};
+function audWho(){try{return (typeof cfName==="function"&&CLOUD.user)?cfName():"（未登入）"}catch(e){return "（未登入）"}}
+function audSum(o){if(!o||typeof o!=="object")return String(o??"");return [o.date&&String(o.date).slice(5).replace("-","/"),o.cat||o.l2||o.kind,o.desc||o.item||o.who||o.party,o.amt!=null&&o.amt!==""?fmtA(o.amt):""].filter(Boolean).join("・")}
+const fmtA=v=>{try{return fmt(num(v))}catch(e){return String(v)}};
+function audDiff(a,b){const d={};new Set([...Object.keys(a||{}),...Object.keys(b||{})]).forEach(k=>{if(/^(updatedAt|at|createdAt|seq|_i)$/.test(k))return;const x=JSON.stringify((a||{})[k]??null),y=JSON.stringify((b||{})[k]??null);if(x!==y)d[k]=[(a||{})[k]??null,(b||{})[k]??null]});return d}
+function audPush(list){if(!list.length)return;const m=todayISO().slice(0,7),k="audit:"+m;let A=[];try{A=JSON.parse(LS.getItem(P+physK(k)))||[]}catch(e){}
+  list.forEach(x=>A.push(x));if(A.length>8000)A=A.slice(-8000);try{LS.setItem(P+physK(k),JSON.stringify(A))}catch(e){}DATAV++;try{store.hook&&store.hook(k)}catch(e){}}
+function audLog(k,old,nv){const t=Date.now(),who=audWho(),src=AUD_SRC||"",note=AUD_NOTE||"",out=[];
+  if(k.startsWith("day:")){const d=k.slice(4),td=todayISO();if(d>=isoAdd(td,-1))return;const ch=Object.keys(audDiff(old,nv));if(!ch.length)return;
+    const A=(()=>{try{return JSON.parse(LS.getItem(P+physK("audit:"+td.slice(0,7))))||[]}catch(e){return []}})(),lastE=A[A.length-1];
+    if(lastE&&lastE.k===k&&lastE.who===who&&t-lastE.t<10*60000){lastE.t=t;lastE.d=[...new Set([...(lastE.d||[]),...ch])];try{LS.setItem(P+physK("audit:"+td.slice(0,7)),JSON.stringify(A))}catch(e){}return}
+    out.push({t,who,src,k,act:"修改",s:`${d.slice(5).replace("-","/")} 日報`,d:ch,note});audPush(out);return}
+  if(Array.isArray(nv)||Array.isArray(old)){const A=Array.isArray(old)?old:[],B=Array.isArray(nv)?nv:[];if(!A.every(x=>x&&x.id!=null)||!B.every(x=>x&&x.id!=null))return;
+    const am=new Map(A.map(x=>[x.id,x])),bm=new Map(B.map(x=>[x.id,x]));
+    B.forEach(x=>{if(!am.has(x.id))out.push({t,who,src,k,act:"新增",id:x.id,s:audSum(x),note});else{const df=audDiff(am.get(x.id),x);if(Object.keys(df).length)out.push({t,who,src,k,act:"修改",id:x.id,s:audSum(x),f:df,note})}});
+    A.forEach(x=>{if(!bm.has(x.id))out.push({t,who,src,k,act:"刪除",id:x.id,s:audSum(x),o:x,note})})}
+  else{const df=audDiff(old,nv);Object.keys(df).forEach(m=>{const a=df[m][0],b=df[m][1];if(k==="fin:close"){const x=JSON.stringify(audDiff(a,b));out.push({t,who,src,k,act:"修改",s:m,f:audDiff(a,b),note})}else out.push({t,who,src,k,act:"修改",s:m,note})})}
+  audPush(out.slice(0,200))}
+{const _set=store.set;store.set=function(k,v){let old,track=AUD_KEYS[k]||String(k).startsWith("day:");if(track){try{old=JSON.parse(LS.getItem(P+physK(k)))}catch(e){}}
+  const r=_set.call(store,k,v);if(track&&r!==false){try{audLog(k,old,v)}catch(e){console.error(e)}}return r}}
 
 const DEF_VCATS=["日常消耗品支出","清潔耗材支出","電信費","水電費","勞健保","系統費用","器材費用","員工聚餐","行銷支出","美編文宣支出","非常態人事支出","福利社","場館設備維修","活動支出","其他"];
 const DEF_PEOPLE=["七七","鴨子","JJ","Jimmy","阿申","子皓","ZOEY","阿杰"];
@@ -1842,7 +1897,7 @@ const openDisc=new Set();
 /* 2026-12-14 人力支援「歸屬另一館」：日報支援列勾選後 r.billTo＝另一館（zk／zb），存檔時自動在館際代墊帳 xv 產生／更新／移除
    {id:"sup-"+r.xid, kind:"adv", auto:"sup", dayDate, from:本館, to:billTo, l2:"非常態人事", perM:當月}；只算已「確定扣款」且有金額的列。
    本館日報照常扣現金（錢是本館付的），損益表的非常態人事由代墊帳移到另一館。 */
-function syncSupXV(d){try{
+function syncSupXV(d){AUD_SRC="自動";try{
   const L=store.get("xv")||[];let ch=false;
   (d.support||[]).forEach(r=>{if(r.billTo&&!r.xid)r.xid=uid()});
   const who=(()=>{try{return cfName()}catch(e){return ""}})();
@@ -1852,8 +1907,9 @@ function syncSupXV(d){try{
   for(let i=L.length-1;i>=0;i--){const x=L[i];if(x.auto==="sup"&&x.dayDate===d.date&&x.from===VENUE&&!keep.has(x.id)){L.splice(i,1);ch=true}}
   want.forEach(w=>{const x=L.find(y=>y.id===w.id);if(!x){L.push(Object.assign({at:Date.now(),by:who,cash:{}},w));ch=true}else if(["amt","item","to","date","l2","perM"].some(k=>x[k]!==w[k])){Object.assign(x,w);ch=true}});
   if(ch){store.set("xv",L);try{CACHE=null}catch(e){}}
-}catch(e){console.error(e)}}
-function persist(){D.updatedAt=Date.now();syncSupXV(D);if(hasContent(D)||store.get("day:"+D.date)){if(!store.set("day:"+D.date,D)){toast("儲存失敗：瀏覽器空間已滿，請到「設定」下載備份後刪除舊資料");return false}}return true}
+}catch(e){console.error(e)}finally{AUD_SRC=""}}
+function persist(){if(lockedM(D.date)){if(!persist.warned){persist.warned=1;toast(lockMsg(D.date));setTimeout(()=>persist.warned=0,4000)}return}
+  D.updatedAt=Date.now();syncSupXV(D);if(hasContent(D)||store.get("day:"+D.date)){if(!store.set("day:"+D.date,D)){toast("儲存失敗：瀏覽器空間已滿，請到「設定」下載備份後刪除舊資料");return false}}return true}
 function save(){
   dirty=true;setStatus();clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{saveTimer=null;persist();dirty=false;setStatus()},400);
@@ -1991,7 +2047,13 @@ function renderDay(){
   $("f-join").value=show(D.join);$("f-actual").value=show(D.actual);
   $("f-errnote").value=D.errNote||"";$("f-note").value=D.note||"";
   renderSessions();renderLines();renderCreditDay();refresh();setStatus();
+  dayLock();
 }
+function dayLock(){const v=$("view-day");if(!v)return;const L=lockedM(D.date);let b=$("day-lockbar");
+  if(L&&!b){b=document.createElement("div");b.id="day-lockbar";b.className="lockbar";v.insertBefore(b,v.children[1]||null)}
+  if(b){b.hidden=!L;if(L)b.innerHTML=`🔒 ${esc(lockMsg(D.date))}。這一天的日報只能看、不能改。`}
+  const keep=["d-prev","d-next","d-date","d-today","d-print"];
+  v.querySelectorAll("input,select,textarea,button").forEach(el=>{if(keep.includes(el.id))return;if(L){if(!el.disabled){el.disabled=true;el.dataset.lk="1"}}else if(el.dataset.lk){el.disabled=false;delete el.dataset.lk}})}
 function refresh(){
   supSync();lvSync();mealSync();
   const R=compute(D);
@@ -2258,7 +2320,7 @@ function renderSettings(){renderCFPw();
   $("ref-tlt").innerHTML=cfg.tlt.map((r,i)=>row("tlt",r,i)).join("");
   $("ref-mtt").innerHTML=cfg.mttList.map((r,i)=>row("mttList",r,i)).join("");
   $("cfg-vcats").value=cfg.vaultCats.join("\n");$("cfg-names").value=cfg.names.join("\n");$("cfg-jp").value=cfg.jpPer;$("cfg-joinfee").value=cfg.joinFee??200;
-  let bytes=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(P))bytes+=(localStorage.getItem(k)||"").length*2}}catch(e){}
+  let bytes=0;try{for(let i=0;i<LS.length;i++){const k=LS.key(i);if(k.startsWith(P))bytes+=(LS.getItem(k)||"").length*2}}catch(e){}
   $("bk-info").textContent=`目前存有 ${store.days().length} 天報表，約 ${(bytes/1024).toFixed(0)} KB（瀏覽器上限約 5,000 KB，足夠存好幾年）。`;
   fillLists();
 }
@@ -3461,8 +3523,8 @@ function gridHTML(S,m,names,click){
   const crow=(t,a)=>`<tr class="cnt"><td class="nm">${t}</td>${a.map(x=>`<td>${x||""}</td>`).join("")}</tr>`;
   return head+`<tbody>${body||`<tr><td colspan="${last+1}" style="text-align:center;color:var(--muted);padding:24px">沒有人員；可到「員工名冊」頁新增，或直接上傳班表</td></tr>`}${names.length?crow("早班人數",cnt.早)+crow("晚班人數",cnt.晚)+crow("休假人數",cnt.off):""}</tbody>`}
 const schedMonths=()=>localKeys().filter(k=>/^sched:\d{4}-\d{2}$/.test(k)&&Object.keys(schedGet(k.slice(6)).people).length).map(k=>k.slice(6)).sort();
-const scMonthSave=m=>lsSet("ctp-hs~scm",m);
-function scDefaultMonth(){const t=todayISO().slice(0,7),L=schedMonths(),last=lsGet("ctp-hs~scm");   // 重新整理後回到上次看的月份；沒有就用本月，本月沒班表時改看最近有班表的月份
+const scMonthSave=m=>lsSet(KP+"scm",m);
+function scDefaultMonth(){const t=todayISO().slice(0,7),L=schedMonths(),last=lsGet(KP+"scm");   // 重新整理後回到上次看的月份；沒有就用本月，本月沒班表時改看最近有班表的月份
   if(last&&L.includes(last))return last;if(!L.length||L.includes(t))return t;return L.find(x=>x>t)||L[L.length-1]}
 function renderGrid(){const m=$("sc-month").value||todayISO().slice(0,7),S=schedGet(m);$("sc-grid").innerHTML=gridHTML(S,m,gridNames(S,$("sc-gbranch").value),true);
   const L=schedMonths();$("sc-months").innerHTML=L.length?`已存的班表：${L.map(x=>`<button class="btn sm${x===m?" primary":""}" type="button" data-scm="${x}">${+x.slice(0,4)}/${+x.slice(5)}</button>`).join(" ")}`:"還沒有上傳任何班表"}
@@ -4449,7 +4511,7 @@ function renderApTable(m){
     const s=appStatus(a),[hn,hr]=asplit(a.hk),ap=appApprovers(a),paid=appPaid(a);
     let act="";
     if(s==="待審核"){const P=a.nopos?{short:0}:authPlan(hn,hr,num(a.amt),(a.date||"").slice(0,7),a.picks||[],authUse((a.date||"").slice(0,7)),a.req);
-      act=`<select class="in" data-apv="${a.id}" style="width:auto">${ap.people.map(n=>`<option>${esc(n)}</option>`).join("")}</select> <button class="btn sm primary" type="button" data-apok="${a.id}">核准</button> <button class="btn sm" type="button" data-apno="${a.id}">駁回</button>${P.short?`<div class="ng" style="font-size:12px">目前額度不足 ${fmt(P.short)}</div>`:""}`}
+      act=`<select class="in" data-apv="${a.id}" style="width:auto">${ap.people.map(n=>`<option${n===apMe()?" selected":""}>${esc(n)}</option>`).join("")}</select> <button class="btn sm primary" type="button" data-apok="${a.id}">核准</button> <button class="btn sm" type="button" data-apno="${a.id}">駁回</button>${P.short?`<div class="ng" style="font-size:12px">目前額度不足 ${fmt(P.short)}</div>`:""}`}
     else if(s==="已駁回")act=`${esc(a.approver||"")} 駁回${a.note?`：${esc(a.note)}`:""}${a.pre&&paid?`<div class="bad" style="font-size:12px;font-weight:700">⚠ 已先支出 ${fmt(num(paid.amt))}（${paid.date.slice(5).replace("-","/")}），需追回或另行處理</div>`:""}`;
     else if(s==="已取消")act=`<span class="mut">已取消</span>`;
     else act=`${esc(a.approver||"")} 核准${a.pre?"（先支後審）":""} <span class="mut" style="font-size:12px">${a.decidedAt?new Date(a.decidedAt).toLocaleDateString("zh-TW"):""}</span>${paid?`<div style="font-size:12px">零用金庫 ${paid.date.slice(5).replace("-","/")} 請款 ${fmt(num(paid.amt))}</div>`:""}`;
@@ -4462,10 +4524,11 @@ function renderApTable(m){
 $("ap-st").addEventListener("change",()=>renderApTable(authM()));
 $("ap-table").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const id=b.dataset.apok||b.dataset.apno||b.dataset.apcancel;const a=AREQ.find(x=>x.id===id);if(!a)return;
   const now=Date.now();
+  if((b.dataset.apok||b.dataset.apno)&&!apCanAct(a,document.querySelector(`[data-apv="${id}"]`).value,b.dataset.apok?"核准":"駁回"))return;
   if(b.dataset.apok){const who=document.querySelector(`[data-apv="${id}"]`).value;if(!appApprovers(a).people.includes(who)){toast("審核人必須是直屬上一級");return}
-    Object.assign(a,{status:"已核准",approver:who,decidedAt:now,updatedAt:now});toast(a.pre&&appPaid(a)?`${appNo(a)} 已由 ${who} 核准（已先支出，完成請款）`:`${appNo(a)} 已由 ${who} 核准，可以到零用金庫請款`)}
+    Object.assign(a,{status:"已核准",approver:who,approverEmail:CLOUD.user?CLOUD.user.email:"",approverBy:apMe()!==who?apMe():"",decidedAt:now,updatedAt:now});toast(a.pre&&appPaid(a)?`${appNo(a)} 已由 ${who} 核准（已先支出，完成請款）`:`${appNo(a)} 已由 ${who} 核准，可以到零用金庫請款`)}
   else if(b.dataset.apno){const who=document.querySelector(`[data-apv="${id}"]`).value;const note=window.prompt("駁回原因（可留白）","");if(note===null)return;
-    Object.assign(a,{status:"已駁回",approver:who,decidedAt:now,note:note.trim(),updatedAt:now});toast(`${appNo(a)} 已駁回`)}
+    Object.assign(a,{status:"已駁回",approver:who,approverEmail:CLOUD.user?CLOUD.user.email:"",approverBy:apMe()!==who?apMe():"",decidedAt:now,note:note.trim(),updatedAt:now});toast(`${appNo(a)} 已駁回`)}
   else if(b.dataset.apcancel){if(appPaid(a)){toast("已在零用金庫請款，請先刪除那筆金庫紀錄");return}Object.assign(a,{status:"已取消",updatedAt:now});toast(`${appNo(a)} 已取消`)}
   saveAREQ();renderAuthPage();if(curView==="vault")renderVaultForm()});
 
@@ -4641,6 +4704,7 @@ document.addEventListener("click",ev=>{
   const isOut=r.kind==="out",desc=$("vce-desc").value.trim(),by=$("vce-by").value;
   const cat=isOut?$("vce-cat").value:r.cat,md=isOut?$("vce-md").value:r.mealDate;
   if(isOut&&!cat){toast("請選擇類別");return}if(isOut&&cat==="未請款餐費"&&!md){toast("請填餐費日期");$("vce-md").focus();return}if(!by){toast("請選擇是誰修改");return}
+  if(guardM(r.date,r.perM,isOut&&hasPer(cat)&&$("vce-pm")?$("vce-pm").value:""))return;
   const oldDesc=r.desc||"";
   if(isOut){
     if(cat!==r.cat){if(!r.catFrom)r.catFrom=r.cat;r.cat=cat;r.catBy=by;r.catAt=Date.now()}
@@ -4696,7 +4760,8 @@ document.addEventListener("change",e=>{const t=e.target;
 document.addEventListener("click",e=>{const kb=e.target.closest&&e.target.closest("[data-rckeep]");if(!kb)return;const [src,id]=kb.dataset.rckeep.split(":");
   let cl=[];try{cl=CASH}catch(x){}const o=src==="v"?vault.find(x=>x.id===id):cl.find(x=>x.id===id);if(!o)return;o.catOk=true;if(src==="v")saveVault();else saveCASH();renderRecat();toast("已確認，這筆保留在其他雜支")});
 document.addEventListener("click",e=>{if(e.target.id!=="rc-apply")return;const b=e.target;
-  const L=recatRows().filter(r=>{const S=RECAT_SEL[r.src+":"+r.id];return S&&S.on&&S.to&&S.to!==r.cat});if(!L.length)return;
+  const L0=recatRows().filter(r=>{const S=RECAT_SEL[r.src+":"+r.id];return S&&S.on&&S.to&&S.to!==r.cat}),L=L0.filter(r=>!lockedM(r.date)&&!lockedM(vPerDef(RECAT_SEL[r.src+":"+r.id].to,r.date))),nLk=L0.length-L.length;
+  if(!L.length){if(nLk)toast(`勾選的 ${nLk} 筆都在已月結的月份，不能改`);return}
   if(!b.dataset.armed){b.dataset.armed="1";b.textContent=`確定改 ${L.length} 筆？`;setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;renderRecat()}},3000);return}
   let nv=0,nc=0,nfree=0;const now=Date.now();
   L.forEach(r=>{const to=RECAT_SEL[r.src+":"+r.id].to;
@@ -4705,7 +4770,7 @@ document.addEventListener("click",e=>{if(e.target.id!=="rc-apply")return;const b
       if(noBud(to)&&(e.auth||e.appId)){delete e.auth;if(a&&a.pre&&appStatus(a)!=="已核准"){Object.assign(a,{status:"已取消",note:`類別改為${catLbl(to)}，不需審核`,updatedAt:now})}delete e.appId;nfree++}nv++}
     else{let cl=[];try{cl=CASH}catch(x){}const c=cl.find(x=>x.id===r.id);if(!c)return;c.cat=to;if(isFixCat(to)&&!c.perM)c.perM=vPerDef(to,c.date);nc++}});
   if(nv){saveVault();saveAREQ()}if(nc){saveCASH();try{syncCashFix()}catch(x){}}
-  CACHE=null;RECAT_SEL={};renderVault();toast(`已改 ${nv+nc} 筆類別${nfree?`，其中 ${nfree} 筆不再扣預算`:""}`)});
+  CACHE=null;RECAT_SEL={};renderVault();toast(`已改 ${nv+nc} 筆類別${nfree?`，其中 ${nfree} 筆不再扣預算`:""}${nLk?`；${nLk} 筆在已月結月份，沒有改`:""}`)});
 function renderVault(){
   try{renderRecat()}catch(e){console.error(e)}
   const {list,bal}=vaultCalc();
@@ -4756,6 +4821,12 @@ function authRows(m,showAll){
   L.sort((a,b)=>(a.ri<0)-(b.ri<0)||a.ri-b.ri||a.p.name.localeCompare(b.p.name,"zh-Hant"));
   return L;
 }
+/* 2026-12-14 審核人身分驗證：核准／駁回時，登入帳號在「帳號權限」設定的姓名必須就是選的審核人；管理者可以代為操作（會記下代操作的人） */
+const apMe=()=>{try{return CLOUD.user?cfName():""}catch(e){return ""}};
+const apAdm=()=>{try{return !!CLOUD.user&&(CLOUD.user.email===OWNER||(CLOUD.ws&&CLOUD.ws.owner===CLOUD.user.email))}catch(e){return false}};
+function apCanAct(a,who,verb){if(!CLOUD.user){toast(`請先登入 Google 帳號才能${verb}`);return false}if(apAdm())return true;
+  const me=apMe();if(me===who)return true;
+  toast(`只有「${who}」本人登入才能${verb}。你目前登入的姓名是「${me}」${appApprovers(a).people.includes(me)?"，請在審核人選單選自己":"；如果姓名不對，請管理者到「設定 → 帳號權限」把姓名改成員工名冊上的名字"}`);return false}
 function renderAuthPage(){
   if(!$("va-table"))return;
   const m=authM();
@@ -4918,6 +4989,7 @@ $("v-form").addEventListener("click",e=>{
   if(vKind==="out"&&!rec.req){toast("請選擇請款人");return}
   if(vKind==="out"&&rec.cat===MISC_CAT&&!rec.desc){toast("其他雜支請填寫項目說明（花在什麼）");$("vf-desc").focus();return}
   if(vKind==="out"&&hasPer(rec.cat)){rec.perM=($("vf-perm")&&$("vf-perm").value)||vPerDef(rec.cat,rec.date);VPERM=null}
+  if(guardM(rec.date,rec.perM))return;
   if(vKind==="out"&&rec.cat==="未請款餐費"){if(!MEALD){toast("請填餐費日期");const x=$("vf-mdate");if(x)x.focus();return}rec.mealDate=MEALD}
   if(vKind==="out"&&rec.cat===LATE_CAT&&MEALD){if(MEALD>rec.date){toast("餐費日期不能晚於請款日期");return}rec.mealDate=MEALD}
   if(vKind==="out"&&rec.date.slice(0,7)>=authStart()&&noBud(rec.cat)&&!AUTHF.app){rec.branch=(pByName(rec.req)||{}).branch||cfg.homeBranch}   // 日常消耗品、固定費用：不扣預算、不建立申請（館別供類別上限計算）
@@ -4953,7 +5025,7 @@ $("v-form").addEventListener("click",e=>{
   vault.push(rec);saveVault();$("v-month").value=rec.date.slice(0,7);renderVaultForm();renderVault();
   const {bal}=vaultCalc();toast(`已記錄，金庫餘額 ${fmt(bal)}`);
 });
-$("v-table").addEventListener("click",e=>{const o=e.target.closest("[data-vopen]");if(o){goDate(o.dataset.vopen);showView("day");return}const b=e.target.closest("[data-vdel]");if(!b)return;const i=+b.dataset.vdel;const rm=vault.splice(i,1)[0];saveVault();renderVault();
+$("v-table").addEventListener("click",e=>{const o=e.target.closest("[data-vopen]");if(o){goDate(o.dataset.vopen);showView("day");return}const b=e.target.closest("[data-vdel]");if(!b)return;const i=+b.dataset.vdel;if(vault[i]&&guardM(vault[i].date,vault[i].perM,vault[i].mealDate))return;const rm=vault.splice(i,1)[0];saveVault();renderVault();
   toast("已刪除一筆紀錄",()=>{vault.splice(i,0,rm);saveVault();renderVault()})});
 $("v-month").addEventListener("change",renderVault);$("v-who").addEventListener("change",renderVault);
 $("v-csv").addEventListener("click",()=>{
@@ -5032,7 +5104,7 @@ const saveTXm=()=>store.set("fin:tx",TXm),saveEVm=()=>store.set("fin:ev",EVm),sa
 TXm.forEach(t=>{if(t.l1==="優惠與折讓"&&t.l2==="其他優惠"&&/獎池票券/.test(t.item||""))t.l2="獎池票券"});
 (function migrateOps(){
   if(store.get("fin:migrated"))return;
-  try{const g=k=>JSON.parse(localStorage.getItem("ctp-ops:"+k));const ot=g("tx")||[],oe=g("ev")||[],oc=g("cfg")||{};
+  try{const g=k=>JSON.parse(LS.getItem("ctp-ops:"+k));const ot=g("tx")||[],oe=g("ev")||[],oc=g("cfg")||{};
     const kt=ot.filter(t=>!t.source),ke=oe.filter(e=>!e.source);if(kt.length){TXm=TXm.concat(kt);saveTXm()}if(ke.length){EVm=EVm.concat(ke);saveEVm()}
     if(Array.isArray(oc.branches))oc.branches.forEach(b=>{if(!cfg.branches.includes(b))cfg.branches.push(b)});if(oc.th)cfg.th=Object.assign(cfg.th,oc.th);}catch(e){}
   store.set("fin:migrated",true);saveCfg();
@@ -5047,7 +5119,7 @@ const nextYM=p=>{let [y,m]=p.split("-").map(Number);m++;if(m>12){m=1;y++}return 
 const monthEnd=p=>{const [y,m]=p.split("-").map(Number);return `${p}-${String(new Date(y,m,0).getDate()).padStart(2,"0")}`};
 const ymLabel=p=>{const [y,m]=p.split("-");return `${y} 年 ${+m} 月`};
 const csvq=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
-const inBranch=(t,b)=>!b||t.branch===b;
+const inBranch=(t,b)=>!b||b==="__both"||t.branch===b;
 const isHist=date=>!!cfg.histMonths[date.slice(0,7)]&&!!(HIST.months||{})[date.slice(0,7)];
 const isLocked=p=>!!(CLOSE[p]&&CLOSE[p].locked);
 
@@ -5122,14 +5194,50 @@ function allData(){
 
 /* ---------- 損益表 ---------- */
 function signed(t){const sec=SEC[t.l1];const a=num(t.amt);if(!sec)return 0;return sec.dir==="out"?(t.dir==="out"?a:-a):(t.dir==="in"?a:-a)}
+/* 2026-12-14 兩館合併檢視：branch＝BOTH 時＝本館全部＋另一館的月損益（選合併時從雲端抓另一館原始資料，在隱藏 iframe 用同一套程式即時重算，見 fetchOther／calcRun） */
+const BOTH="__both";
 function PL(TX,period,branch){
+  if(branch===BOTH){const a=PL(TX,period,""),o=((typeof OTH!=="undefined"&&OTH||{}).months||{})[period];if(!o)return Object.assign({},a,{othMiss:true});
+    const L={};COA.forEach(c=>{L[c.name]={};new Set([...Object.keys(a.L[c.name]||{}),...Object.keys((o.L||{})[c.name]||{})]).forEach(i=>L[c.name][i]=((a.L[c.name]||{})[i]||0)+(((o.L||{})[c.name]||{})[i]||0))});
+    return plCalc(L,a.n+num(o.n),num(a.nonopOut)+num(o.no))}
   const L={};COA.forEach(c=>{L[c.name]={};items(c.name).forEach(i=>L[c.name][i]=0)});let n=0,nonopOut=0;
   TX.forEach(t=>{if(t.period!==period||!inBranch(t,branch)||!L[t.l1])return;n++;L[t.l1][t.l2]=(L[t.l1][t.l2]||0)+signed(t);if(t.l1==="業外收入／支出"&&t.dir==="out")nonopOut+=num(t.amt)});
-  const s=k=>Object.values(L[k]).reduce((a,b)=>a+b,0);
+  return plCalc(L,n,nonopOut)}
+function plCalc(L,n,nonopOut){
+  const s=k=>Object.values(L[k]||{}).reduce((a,b)=>a+b,0);
   const rev=s("營業收入"),disc=s("優惠與折讓"),net=rev-disc,cogs=s("直接營運成本"),gp=net-cogs,fixed=s("固定營業費用"),opex=s("其他營運費用"),op=gp-fixed-opex,nonop=s("業外收入／支出"),pbt=op+nonop,tax=s("所得稅費用"),ni=pbt-tax,capex=s("資產購置");
   const svc=L["營業收入"]["TLT 限時錦標賽服務費"]+L["營業收入"]["MTT 一般錦標賽服務費"]-disc;
-  return {L,n,rev,disc,net,cogs,gp,fixed,opex,op,nonop,pbt,tax,ni,capex,svc,totalExp:cogs+fixed+opex+nonopOut+tax,gm:pctOf(gp,net),om:pctOf(op,net),nm:pctOf(ni,net)};
+  return {L,n,nonopOut,rev,disc,net,cogs,gp,fixed,opex,op,nonop,pbt,tax,ni,capex,svc,totalExp:cogs+fixed+opex+nonopOut+tax,gm:pctOf(gp,net),om:pctOf(op,net),nm:pctOf(ni,net)};
 }
+const canBoth=()=>!!(PERM.fin&&PERM.zk&&PERM.zb);
+const bLbl=b=>b===BOTH?"竹科＋竹北（兩館合併）":b||(XV_VN[VENUE]+"全部（本館）");
+let OTH=null;
+function calcRun(){setTimeout(()=>{let out;try{const {TX}=allData();const ms=[...new Set(TX.map(t=>t.period))].filter(m=>/^\d{4}-\d{2}$/.test(m)).sort().slice(-36),months={};
+    ms.forEach(m=>{const r=PL(TX,m,"");if(r.n)months[m]={L:r.L,n:r.n,no:r.nonopOut}});out={ok:true,venue:VENUE,months}}catch(e){out={ok:false,err:String(e&&e.message||e)}}
+  try{window.parent.__CTP_CALC.done(JSON.stringify(out))}catch(e){}},50)}
+async function fetchOther(force){if(!canBoth()||!CLOUD.api||!CLOUD.user||!CLOUD.ready)return;if(OTH&&OTH.loading)return;if(OTH&&!force&&Date.now()-OTH.fetchedAt<60000)return;
+  const o=VENUE==="zk"?"zb":"zk";OTH=Object.assign({},OTH||{},{loading:true});const rr=()=>{if(curView==="mpl")renderMPL();if(curView==="year")renderYear()};
+  try{const kv={};
+    for(const sc of ["data","fin","cash"]){if(!canR(o,sc))continue;const c=colOf(o,sc);
+      (await CLOUD.api.fetchAll(c)).forEach(d=>{if(d.del||d.val==null)return;if(c==="kv"&&scopeOf(d.key)!=="data")return;if(scopeOf(d.key)==="shared")return;kv[P+pkOf(o,d.key)]=JSON.stringify(d.val)})}
+    for(let i=0;i<LS.length;i++){const k=LS.key(i);if(!k||!k.startsWith(P))continue;const r=k.slice(P.length);if(!r.startsWith("zb~")&&scopeOf(r)==="shared")kv[k]=LS.getItem(k)}
+    kv[KP+"venue"]=o;kv[KP+"perm"]=JSON.stringify(PERM);
+    const res=await new Promise((ok,ng)=>{const f=document.createElement("iframe");let done=false;
+      const end=()=>{try{f.remove()}catch(e){}delete window.__CTP_CALC};
+      const to=setTimeout(()=>{if(done)return;done=true;end();ng(new Error("計算逾時"))},60000);
+      window.__CTP_CALC={kv,done:j=>{if(done)return;done=true;clearTimeout(to);setTimeout(end,0);try{const r=JSON.parse(j);r.ok?ok(r):ng(new Error(r.err))}catch(e){ng(e)}}};
+      f.setAttribute("aria-hidden","true");f.tabIndex=-1;f.style.cssText="position:fixed;left:-20000px;top:0;width:1280px;height:900px;visibility:hidden;border:0";
+      const q=new URLSearchParams(location.search);q.set("calc","1");f.src=location.pathname+"?"+q.toString();document.body.appendChild(f)});
+    OTH={months:res.months,at:Date.now(),fetchedAt:Date.now(),loading:false,err:""}}
+  catch(e){OTH={fetchedAt:Date.now(),loading:false,err:String(e&&e.message||e)}}
+  rr()}
+function bothNote(months){const o=XV_VN[VENUE==="zk"?"zb":"zk"];if(!CLOUD.api||!CLOUD.user)return `<div class="lockbar" style="background:#fff7ed;border-color:#fed7aa;color:#9a3412">兩館合併需要登入雲端同步，才能讀取${o}的資料。</div>`;
+  if(!CLOUD.ready&&!(OTH&&OTH.months))return `<div class="lockbar">等雲端同步完成後讀取${o}資料… <button class="btn sm" type="button" data-othre="1">重新讀取</button></div>`;
+  if(!OTH||OTH.loading)return `<div class="lockbar">正在從雲端抓${o}的資料並重新計算，約需幾秒…</div>`;
+  if(OTH.err)return `<div class="lockbar" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">讀取${o}資料失敗：${esc(OTH.err)} <button class="btn sm" type="button" data-othre="1">重新讀取</button></div>`;
+  const miss=months.filter(m=>!((OTH.months||{})[m]));const at=OTH.at?new Date(OTH.at):null;
+  return `<div class="lockbar" style="font-weight:400">兩館合併＝${XV_VN[VENUE]}（即時）＋${o}（${at?`${at.getMonth()+1}/${at.getDate()} ${String(at.getHours()).padStart(2,"0")}:${String(at.getMinutes()).padStart(2,"0")} 抓取計算`:"還沒有資料"}）。${o}的數字是直接從雲端原始資料即時計算，按「重新讀取」可抓最新；館際代墊兩館互相抵銷。${miss.length?`<b>${o}沒有 ${miss.map(m=>+m.slice(5)+" 月").join("、")} 的資料</b>，這幾個月只算${XV_VN[VENUE]}。`:""} <button class="btn sm" type="button" data-othre="1">重新讀取</button></div>`}
+document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("[data-othre]")){OTH=null;fetchOther(true);if(curView==="mpl")renderMPL();if(curView==="year")renderYear()}});
 const PL_ROWS=[["sec","營業收入"],["sec","優惠與折讓"],["calc","三、營業收入淨額（實際營業收入）","net","__net"],["sec","直接營運成本"],["calc","五、營業毛利","gp","__gp"],["sec","固定營業費用"],["sec","其他營運費用"],["calc","八、營業利益","op"],["sec","業外收入／支出"],["final","十、本期淨利","ni"]];
 const secName=n=>(SEC[n]&&SEC[n].disp)||n;
 const secLabel=n=>`${SEC[n].no}、${secName(n)}${SEC[n].std!==n?`<span class="std">${SEC[n].std}</span>`:""}`;
@@ -5291,6 +5399,7 @@ function finParts(){
   return {TX,title,kpis,alerts,overview,pl,ratHTML,trend,expHTML,cfHTML,evHTML,series,p};
 }
 function renderFin(){
+  if(FR.b===BOTH)FR.b="";
   const P=finParts();syncPLV();$("r-title").innerHTML=P.title;
   if(!P.TX.length){$("r-body").innerHTML=`<div class="empty-state"><p>還沒有任何財務資料。填寫「今日報表」後，營收、優惠、成本會自動出現在這裡；也可以到「設定」匯入 115 年歷史月結資料。</p><div class="btns"><button class="btn primary" type="button" data-go="settings">匯入歷史資料</button><button class="btn" type="button" data-go="day">去填今日報表</button><button class="btn" type="button" data-go="tx">新增交易</button></div></div>`+`<div style="margin-top:14px">${expInHTML(P.p)}</div>`;return}
   $("r-body").innerHTML=P.overview+`<div class="g2 even" style="margin-top:14px">${P.evHTML}${P.ratHTML}</div><div class="g2" style="margin-top:14px"><div>${P.pl}</div><div>${lvHTML(P.p)}${expPieHTML(P.p)}</div></div><div class="g2 even">${expInHTML(P.p)}${P.cfHTML}</div>`;
@@ -5445,7 +5554,8 @@ function plRowsCSV(head,cols,all){const rows=head.slice();   // all＝true：固
 const YR={y:null,b:""};
 function renderYear(){
   const D0=allData(),{TX,EV}=D0;initFR(TX);if(YR.y==null)YR.y=FR.y;syncPLV();
-  $("y-year").innerHTML=yearOpts(TX,YR.y);$("y-branch").innerHTML=`<option value="">全部館別（合併）</option>`+cfg.branches.map(b=>`<option${b===YR.b?" selected":""}>${esc(b)}</option>`).join("");
+  if(YR.b===BOTH&&!canBoth())YR.b="";if(YR.b===BOTH)fetchOther();
+  $("y-year").innerHTML=yearOpts(TX,YR.y);$("y-branch").innerHTML=`<option value="">${XV_VN[VENUE]}全部（本館）</option>`+(canBoth()?`<option value="${BOTH}"${YR.b===BOTH?" selected":""}>竹科＋竹北（兩館合併）</option>`:"")+cfg.branches.map(b=>`<option${b===YR.b?" selected":""}>${esc(b)}</option>`).join("");
   const get=plMemo(TX);const ms=Array.from({length:12},(_,i)=>ymOf(YR.y,i+1));const P=ms.map(m=>get(m,YR.b));const T=sumPL(P);
   const has=P.map(x=>x.n>0),nm=has.filter(Boolean).length||1;
   const estY=new Map();TX.filter(t=>t.est&&t.period.startsWith(String(YR.y))&&inBranch(t,YR.b)).forEach(t=>{const k=t.l1+"|"+t.l2;estY.set(k,[...new Set(((estY.get(k)||"")+","+(+t.period.slice(5))+" 月").split(",").filter(Boolean))].join("、"))});const miss=ms.map((m,i)=>has[i]?missingFixed(get,m,YR.b):[]);
@@ -5470,8 +5580,8 @@ function renderYear(){
   let srows=lvs.map(l=>{const t=lvMap[l].reduce((a,b)=>a+b,0);return `<tr class="item"><td>${(+l.split(" ")[0]).toLocaleString("en-US")} ${l.split(" ")[1]}</td>${lvMap[l].map(c=>`<td>${c||"<span class='z'>—</span>"}</td>`).join("")}<td class="tot">${t}</td><td class="avg">${Math.round(t/nm)}</td><td class="pct">${fpct(pctOf(t,all))}</td></tr>`}).join("");
   srows+=`<tr class="calc"><td>場次合計</td>${lvTot.map(c=>`<td>${c||""}</td>`).join("")}<td class="tot">${all}</td><td class="avg">${Math.round(all/nm)}</td><td></td></tr>`;
   const head=`<thead><tr><th>會計科目</th>${mh}<th>全年合計</th><th>月平均</th><th>占比</th></tr></thead>`;
-  $("y-body").innerHTML=`${missAll?`<div class="panel chkp"><div class="ph"><h2>月結完整性檢查</h2><span class="sub">經常性固定費用比近 3 個月低一半以上，可能尚未入帳，該月損益會被高估</span></div><ul class="misslist">${missAll}</ul></div>`:""}
-    <div class="panel"><div class="ph"><h2>${YR.y} 年度損益表</h2><span class="sub">${esc(YR.b||"全部館別")} · 權責基礎 · 月平均以有資料的 ${nm} 個月計算 · 占比以全年營業收入淨額為分母${estY.size?` · <span class="estc">估</span> 表示含預估金額`:""}</span></div><div class="tbl-wrap"><table class="pl yr">${head}<tbody>${rows}</tbody></table></div></div>
+  $("y-body").innerHTML=(YR.b===BOTH?bothNote(ms.filter((m,i)=>has[i])):"")+`${missAll?`<div class="panel chkp"><div class="ph"><h2>月結完整性檢查</h2><span class="sub">經常性固定費用比近 3 個月低一半以上，可能尚未入帳，該月損益會被高估</span></div><ul class="misslist">${missAll}</ul></div>`:""}
+    <div class="panel"><div class="ph"><h2>${YR.y} 年度損益表</h2><span class="sub">${esc(bLbl(YR.b))} · 權責基礎 · 月平均以有資料的 ${nm} 個月計算 · 占比以全年營業收入淨額為分母${estY.size?` · <span class="estc">估</span> 表示含預估金額`:""}</span></div><div class="tbl-wrap"><table class="pl yr">${head}<tbody>${rows}</tbody></table></div></div>
     <div class="panel"><div class="ph"><h2>限時場次統計</h2><span class="sub">歷史月份取自原財報「限時場次備註」，其他月份由日報場次計算</span></div><div class="tbl-wrap"><table class="pl yr"><thead><tr><th>級別</th>${ms.map(m=>`<th>${+m.slice(5)} 月</th>`).join("")}<th>合計</th><th>月平均</th><th>占比</th></tr></thead><tbody>${srows||`<tr><td colspan="16" style="text-align:center;color:var(--mut)">沒有場次資料</td></tr>`}</tbody></table></div></div>`;
 }
 ["y-year","y-branch"].forEach(id=>$(id).addEventListener("change",()=>{YR.y=+$("y-year").value;YR.b=$("y-branch").value;renderYear()}));
@@ -5532,7 +5642,7 @@ function cfSetU(u){CFU=u;try{u?sessionStorage.setItem("ctp-cf-u",u):sessionStora
    密碼和現金帳輸入同一組：有 cashE 的人存在 pw/{email}（安全規則只有 cashE 本人能寫）；
    只有財務報表／現金帳觀看權限的人存在共用設定 cfg.fpw[email]＝{h,at}（同樣是 SHA-256(“ctp-cf|email|密碼”)，不存明碼）。
    解鎖狀態只在這個分頁（sessionStorage ctp-fin-u），關分頁或按左側「鎖定」失效。這是畫面鎖；資料讀寫仍由帳號權限與 Firebase 安全規則控管。 */
-const FINLOCK=[...FINV,"cfs","funds","xv"];
+const FINLOCK=[...FINV,"cfs","funds","xv","audit"];
 let FINU=(()=>{try{return sessionStorage.getItem("ctp-fin-u")||""}catch(e){return ""}})(),FINT="fin";
 const tms=t=>!t?0:typeof t==="number"?t:t.toMillis?t.toMillis():t.seconds?t.seconds*1000:0;
 const finHash=()=>{const em=cfEmail();if(!em)return null;const a=CLOUD.pwh&&CLOUD.pwh.h?CLOUD.pwh:null,f=(cfg.fpw||{})[em];const b=f&&f.h?f:null;
@@ -5635,7 +5745,7 @@ syncNog();
    只在有「財務報表」＋現金帳權限的人的電腦上建立／更新（沒有財務權限的人登記的，等有權限的人打開現金流量表就會補上）；刪除現金紀錄時一併刪除（需要財務權限）。
    改歸屬月份請在現金流水帳改（交易資料直接改會被同步蓋回）。 */
 const cashFixPer=c=>c.perM||vPerDef(c.cat,c.date);
-function syncCashFix(){if(!PERM.fin||!(PERM.cashV||PERM.cashE))return false;let ch=false;
+function syncCashFix(){if(!PERM.fin||!(PERM.cashV||PERM.cashE))return false;let ch=false;AUD_SRC="自動";try{
   CASH.filter(c=>c.kind==="out"&&c.cat!==SAL_CAT&&!c.salM&&c.cat!==XV_CAT).forEach(c=>{const id="cfx-"+c.id,m=VAULT_MAP[c.cat]||(isFixCat(c.cat)?["固定營業費用","水電（未分）"]:["其他營運費用","其他雜支"]),per=isFixCat(c.cat)?cashFixPer(c):c.date.slice(0,7),
     want={date:c.date,branch:cfg.homeBranch,dir:"out",l1:m[0],l2:m[1],item:(String(c.cat||"其他現金支出").split("｜").pop())+(c.desc?"："+c.desc:""),amt:num(c.amt),pay:"現金",paydate:c.date,period:per,
       note:`現金流水帳：${c.cat}${c.by?"（"+c.by+" 登記）":""}${c.note?"；"+c.note:""}`,cashId:c.id},t=TXm.find(x=>x.id===id);
@@ -5643,7 +5753,7 @@ function syncCashFix(){if(!PERM.fin||!(PERM.cashV||PERM.cashE))return false;let 
     else if(["date","l1","l2","item","amt","period","paydate","note"].some(k=>t[k]!==want[k])){Object.assign(t,want);ch=true}});
   const ids=new Set(CASH.filter(c=>c.kind==="out"&&c.cat!==SAL_CAT&&!c.salM&&c.cat!==XV_CAT).map(c=>"cfx-"+c.id)),cids=new Set(CASH.map(c=>c.id)),n=TXm.length;
   TXm=TXm.filter(t=>!String(t.id).startsWith("cfx-")||ids.has(t.id)||!cids.has(t.cashId));if(TXm.length!==n)ch=true;   // 現金紀錄還在但不再是支出（理論上不會）才移除；刪除由刪除鍵處理
-  if(ch){saveTXm();CACHE=null}return ch}
+  if(ch){saveTXm();CACHE=null}}finally{AUD_SRC=""}return ch}
 syncCashFix();
 const CASHKN={out:"現金支出",in:"其他收入",draw:"NO哥取款",count:"盤點",start:"起始金額"};
 function cashDayRev(date){const d=loadDay(date),R=compute(d);return {amt:Math.round(R.counted-(R.jpFee||0)-(R.E.petty||0)),est:false,petty:R.E.petty||0}}   // 2026-12-04 每日營收＝實際應有現金（含錯帳）− 大祕寶費用（大祕寶另外獨立）；補充零用金是金庫原本的錢，扣除}
@@ -5730,7 +5840,7 @@ document.addEventListener("click",e=>{
   const ck=e.target.closest("[data-cashck]");if(ck){if(!cfAuthed()){e.preventDefault();return}const k=ck.dataset.cashck;if(ck.checked)CHK[k]={by:cfName(),at:Date.now()};else delete CHK[k];saveCHK();renderCFS();return}
   const dl=e.target.closest("[data-cashdel]");if(dl){if(!cfAuthed())return;const i=CASH.findIndex(x=>x.id===dl.dataset.cashdel);if(i<0)return;
     if(dl.dataset.armed!=="1"){dl.dataset.armed="1";dl.textContent="確定刪除？";setTimeout(()=>{if(dl.isConnected){dl.dataset.armed="";dl.textContent="×"}},3000);return}
-    const gone=CASH[i],linked=TXm.some(t=>t.cashId===gone.id);if(gone.salM||linked){if(PERM.fin){const n=TXm.length;TXm=TXm.filter(t=>t.cashId!==gone.id);if(TXm.length!==n){saveTXm();CACHE=null}}else{toast(`這筆${gone.salM?"薪資":"固定費用"}已計入損益表，刪除需要「財務報表」權限`);return}}
+    const gone=CASH[i],linked=TXm.some(t=>t.cashId===gone.id);if(guardM(gone.date,gone.salM,gone.perM))return;if(gone.salM||linked){if(PERM.fin){const n=TXm.length;TXm=TXm.filter(t=>t.cashId!==gone.id);if(TXm.length!==n){saveTXm();CACHE=null}}else{toast(`這筆${gone.salM?"薪資":"固定費用"}已計入損益表，刪除需要「財務報表」權限`);return}}
     if(gone.kind==="draw"){const n=XF.length;XF=XF.filter(x=>x.cashId!==gone.id);if(XF.length!==n){saveXF();CACHE=null}}
     CASH.splice(i,1);saveCASH();renderCFS();toast(gone.salM?"已刪除（損益表的這筆薪資也一併移除）":linked?"已刪除（損益表的這筆也一併移除）":"已刪除");return}
   if(e.target.id!=="cl-add"||!cfAuthed())return;
@@ -5746,8 +5856,9 @@ document.addEventListener("click",e=>{
       note:`現金流水帳：常態人事薪資（${cfName()} 登記）${rec.note?"；"+rec.note:""}`,cashId:rec.id,createdAt:Date.now()});saveTXm()}
   if(k==="out"&&isFixCat(rec.cat)){const pm=$("cl-perm")&&$("cl-perm").value;rec.perM=/^\d{4}-\d{2}$/.test(pm)?pm:vPerDef(rec.cat,date)}
   if(k==="out"){CHK["c:"+rec.id]={by:cfName(),at:Date.now()};saveCHK()}   // 手動現金支出：新增時視為已核銷
+  if(guardM(rec.date,rec.salM,rec.perM))return;
   CASH.push(rec);saveCASH();syncNog();renderCFS();toast(rec.salM?`已新增 ${+rec.salM.slice(5)} 月常態人事薪資，已計入該月常態人事薪資`:rec.perM?(PERM.fin?`已新增，已計入 ${+rec.perM.slice(5)} 月損益表`:`已新增；有財務權限的人打開現金流量表後會計入 ${+rec.perM.slice(5)} 月損益表`):k==="out"?(PERM.fin?"已新增，已計入損益表":"已新增；有財務權限的人打開現金流量表後會計入損益表"):`已新增${CASHKN[k]}`)});
-document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.cashper||!cfAuthed()||!PERM.fin)return;const c=CASH.find(x=>x.id===t.dataset.cashper);if(!c||!/^\d{4}-\d{2}$/.test(t.value))return;
+document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.cashper||!cfAuthed()||!PERM.fin)return;const c=CASH.find(x=>x.id===t.dataset.cashper);if(!c||!/^\d{4}-\d{2}$/.test(t.value))return;if(guardM(c.date,cashFixPer(c),t.value)){t.value=cashFixPer(c);return}
   c.perM=t.value;saveCASH();syncCashFix();renderCFS();toast(`已改為計入 ${+t.value.slice(5)} 月損益表`)});
 document.addEventListener("change",e=>{const t=e.target;if(!t.dataset||!t.dataset.cashdest||!cfAuthed())return;const c=CASH.find(x=>x.id===t.dataset.cashdest);if(!c||!t.value)return;
   c.dest=t.value;saveCASH();syncNog();renderCFS();toast(`已改為${t.value==="bank"?"存進凱基銀行":"NO哥代管"}`)});
@@ -5840,10 +5951,11 @@ function renderFunds(){
   // 月結
   $("fc-month").value=FM;
   const f=OPEN?fundBal(M,monthEnd(FM)):null;const cl=CLOSE[FM]||{};
-  $("fc-body").innerHTML=f?`<table class="lst"><tr><th>帳戶</th><th class="r">月底帳面</th><th class="r">月底實點／對帳單</th><th class="r">差額</th></tr>${Object.keys(FUNDS).map(kk=>{const a=cl[kk]!==undefined&&cl[kk]!==""?num(cl[kk]):null;const d=a==null?null:a-f[kk];
+  lockSync();
+  $("fc-body").innerHTML=preCloseHTML(FM)+(f?`<table class="lst"><tr><th>帳戶</th><th class="r">月底帳面</th><th class="r">月底實點／對帳單</th><th class="r">差額</th></tr>${Object.keys(FUNDS).map(kk=>{const a=cl[kk]!==undefined&&cl[kk]!==""?num(cl[kk]):null;const d=a==null?null:a-f[kk];
       return `<tr><td>${FUNDS[kk]}</td><td class="r">${fmt(f[kk])}</td><td class="r"><input class="in n" style="height:30px;max-width:150px;margin-left:auto" data-cl="${kk}" value="${a==null?"":fmt(a)}" ${cl.locked?"disabled":""}></td><td class="r ${d?"down":""}">${d==null?"—":d?fmt(d):"0 ✓"}</td></tr>`}).join("")}</table>
-    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center">${cl.locked?`<span class="chip auto">已於 ${esc(cl.at)} 月結</span><button class="btn sm danger" type="button" id="cl-unlock">解除月結</button>`:`<button class="btn primary" type="button" id="cl-lock">完成 ${ymLabel(FM)} 月結</button><span class="note" style="margin:0">月結後，這個月的手動交易會被鎖定，避免事後改帳。</span>`}</div>`
-    :`<p class="note" style="margin:0">先設定期初餘額</p>`;
+    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center">${cl.locked?`<span class="chip auto">已於 ${esc(cl.at)} 月結</span><button class="btn sm danger" type="button" id="cl-unlock">解除月結</button>`:`<button class="btn primary" type="button" id="cl-lock">完成 ${ymLabel(FM)} 月結</button><span class="note" style="margin:0">月結後，這個月的日報、零用金庫、現金帳、交易資料、館際代墊都會鎖定，避免事後改帳。</span>`}</div>`
+    :`<p class="note" style="margin:0 0 8px">還沒設定期初餘額，所以不能核對各帳戶月底餘額，但仍可以月結鎖帳。</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${cl.locked?`<span class="chip auto">已於 ${esc(cl.at)} 月結</span><button class="btn sm danger" type="button" id="cl-unlock">解除月結</button>`:`<button class="btn primary" type="button" id="cl-lock">完成 ${ymLabel(FM)} 月結</button>`}</div>`);
 }
 document.addEventListener("click",e=>{
   const t=e.target;if(!t.closest||!t.closest("#fd-wrap"))return;
@@ -5863,8 +5975,13 @@ document.addEventListener("click",e=>{
   const rp=t.closest("[data-rcpay]");if(rp){const r=RCV[+rp.dataset.rcpay];const left=num(r.amt)-(r.pays||[]).reduce((s,x)=>s+num(x.amt),0);
     const v=window.prompt(`收回金額（未收 ${fmt(left)}）`,String(left));if(v==null)return;const a=num(v);if(a<=0)return;(r.pays=r.pays||[]).push({date:todayISO(),amt:Math.min(a,left)});saveRCV();renderFunds();toast(`已收回 ${fmt(Math.min(a,left))}`);return}
   const rd=t.closest("[data-rcdel]");if(rd){const i=+rd.dataset.rcdel;const rm=RCV.splice(i,1)[0];saveRCV();renderFunds();toast("已刪除應收款",()=>{RCV.splice(i,0,rm);saveRCV();renderFunds()});return}
-  if(t.id==="cl-lock"){const c=CLOSE[FM]||{};document.querySelectorAll("[data-cl]").forEach(el=>c[el.dataset.cl]=el.value.trim()===""?"":num(el.value));c.locked=true;c.at=todayISO();CLOSE[FM]=c;saveCLOSE();renderFunds();toast(`${ymLabel(FM)} 已完成月結`);return}
-  if(t.id==="cl-unlock"){if(!t.dataset.armed){t.dataset.armed="1";t.textContent="再按一次確認";setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent="解除月結"}},3000);return}CLOSE[FM].locked=false;saveCLOSE();renderFunds();toast("已解除月結");return}
+  if(t.id==="cl-lock"){const W=preClose(FM).filter(x=>x.lv==="warn");
+    if(W.length&&!t.dataset.armed){t.dataset.armed="1";t.textContent=`還有 ${W.length} 項提醒，仍要月結？`;setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent=`完成 ${ymLabel(FM)} 月結`}},4000);return}
+    const c=CLOSE[FM]||{};document.querySelectorAll("[data-cl]").forEach(el=>c[el.dataset.cl]=el.value.trim()===""?"":num(el.value));c.locked=true;c.at=todayISO();c.by=cfName();if(W.length)c.warn=W.map(x=>x.t);CLOSE[FM]=c;saveCLOSE();
+    lockSync();renderFunds();toast(`${ymLabel(FM)} 已完成月結，這個月的資料已鎖定`);return}
+  if(t.id==="cl-unlock"){const why=window.prompt(`解除 ${ymLabel(FM)} 月結的原因（必填，會記在異動紀錄）`,"");if(why===null)return;if(!why.trim()){toast("請填寫解除原因");return}
+    AUD_NOTE="解除月結："+why.trim();CLOSE[FM].locked=false;CLOSE[FM].unlocks=(CLOSE[FM].unlocks||[]).concat([{at:Date.now(),by:cfName(),why:why.trim()}]);saveCLOSE();AUD_NOTE="";
+    lockSync();renderFunds();toast(`已解除 ${ymLabel(FM)} 月結`);return}
 });
 document.addEventListener("change",e=>{const t=e.target;if(!t.closest||!t.closest("#fd-wrap"))return;
   if(t.id==="fc-month"){FM=t.value||FM;renderFunds();return}
@@ -5951,6 +6068,58 @@ document.addEventListener("input",e=>{if(e.target.id==="ng-item"&&$("ng-bank")&&
 
 /* ---------- 2026-12-10 總會往來帳 ---------- */
 let HQKIND="上繳";
+/* 月結鎖定同步：fin:close（有財務權限的人才有）→ 共用設定 cfg.lockM[館]，讓所有人都看得到鎖 */
+function lockSync(){if(!PERM.fin)return;const L=(cfg.lockM=cfg.lockM||{}),me=(L[VENUE]=L[VENUE]||{});let ch=false;
+  Object.keys(CLOSE||{}).forEach(m=>{if(CLOSE[m]&&CLOSE[m].locked&&!me[m]){me[m]={at:CLOSE[m].at||todayISO(),by:CLOSE[m].by||""};ch=true}});
+  Object.keys(me).forEach(m=>{if(!(CLOSE[m]&&CLOSE[m].locked)){delete me[m];ch=true}});if(ch)saveCfg()}
+/* 2026-12-14 月結前檢查：月結前列出可能讓損益表不完整或重複的項目 */
+function preClose(m){const out=[],add=(lv,t,d,go)=>out.push({lv,t,d,go});const end=monthEnd(m),today=todayISO(),last=end<today?end:today;
+  // 1. 日報缺漏
+  const miss=[];for(let d=m+"-01";d<=last;d=isoAdd(d,1)){const x=store.get("day:"+d);if(!x||!(x.sessions||[]).some(s=>num(s.n)))miss.push(d)}
+  add(miss.length?"warn":"ok","日報",miss.length?`${miss.length} 天沒有日報或沒有場次：${miss.slice(0,8).map(d=>+d.slice(8)+" 日").join("、")}${miss.length>8?"…":""}（真的沒營業可以忽略）`:"每天都有日報","day");
+  // 2. 人力支援未確定扣款
+  let sn=0,sa=0;store.days().filter(d=>d.startsWith(m)).forEach(d=>{const x=store.get("day:"+d);(x&&x.support||[]).forEach(r=>{if(r.ok===false&&num(r.amt)){sn++;sa+=num(r.amt)}})});
+  add(sn?"warn":"ok","人力支援",sn?`${sn} 筆還沒勾「確定扣款」，共 ${fmt(sa)}（沒勾的不算進損益）`:"都已確定扣款","day");
+  // 3. 零用金庫未核銷
+  let vn=0,va=0;vault.forEach(e=>{if(e.kind==="out"&&!e.auto&&String(e.date).startsWith(m)&&!(CHK||{})["v:"+e.id]&&!(e.cat===LATE_CAT&&e.mealDate)&&e.cat!=="未請款餐費"){vn++;va+=num(e.amt)}});
+  add(vn?"warn":"ok","零用金庫核銷",vn?`${vn} 筆還沒核銷，共 ${fmt(va)}（請對紙本單據後在現金流水帳打勾）`:"都已核銷","cfs");
+  // 4. 先支出待審核
+  const pend=AREQ.filter(a=>String(a.date).startsWith(m)&&(a.status||"待審核")==="待審核");
+  add(pend.length?"warn":"ok","請款審核",pend.length?`${pend.length} 筆申請還在待審核（${pend.filter(a=>a.pre).length} 筆已先支出）`:"沒有待審核的申請","auth");
+  // 5. 現金流水帳是否都進損益
+  if(PERM.fin&&(PERM.cashV||PERM.cashE)){try{syncCashFix()}catch(e){}const ids=new Set(TXm.map(t=>t.id));const lack=CASH.filter(c=>c.kind==="out"&&String(c.date).startsWith(m)&&c.cat!==XV_CAT&&(c.salM?!ids.has("sal-"+c.id):!ids.has("cfx-"+c.id)));
+    add(lack.length?"warn":"ok","現金流水帳",lack.length?`${lack.length} 筆現金支出沒有進損益表`:"現金支出都已計入損益表","cfs")}
+  else add("info","現金流水帳","你的帳號沒有現金帳權限，無法檢查現金支出是否都已計入損益表");
+  // 6. 固定費用可能未入帳
+  let TX=[];try{TX=allData().TX}catch(e){}
+  try{const mf=missingFixed(plMemo(TX),m,"");add(mf.length?"warn":"ok","固定費用",mf.length?`${mf.map(x=>l2n(x.k)+"（近 3 月約 "+fmt(x.avg)+"）").join("、")} 本月偏低，可能還沒入帳`:"常態固定費用都有入帳","mpl")}catch(e){}
+  // 7. 疑似重複
+  const T=TX.filter(t=>t.period===m&&t.dir==="out"&&num(t.amt)>=500),dup=[];
+  for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++){const a=T[i],b=T[j];if(a.l2!==b.l2||a.id===b.id)continue;const x=num(a.amt),y=num(b.amt);
+    if(Math.abs(x-y)<=Math.max(1,Math.max(x,y)*0.01)&&(a.src!==b.src||Math.abs(new Date(a.date)-new Date(b.date))<=3*864e5))dup.push(`${l2n(a.l2)} ${fmt(x)}（${SRC_LABEL[a.src]||"手動"} ${String(a.date).slice(5)}）≒ ${fmt(y)}（${SRC_LABEL[b.src]||"手動"} ${String(b.date).slice(5)}）`)}
+  add(dup.length?"warn":"ok","疑似重複",dup.length?`${dup.length} 組金額相同、科目相同的費用，請確認不是記兩次：<br>`+dup.slice(0,6).map(esc).join("<br>")+(dup.length>6?"<br>…":""):"沒有發現金額相同的重複費用","tx");
+  // 8. 活動專案跨館同步
+  const ov=PJ.filter(p=>p.venue==="共同"&&p.start<=end&&p.end>=m+"-01");const oth=VENUE==="zk"?"竹北":"竹科";
+  const stale=ov.filter(p=>!((p.vx||{})[oth])&&!(((p.pool||{}).auto||{})[oth]));
+  if(ov.length)add(stale.length?"warn":"ok","活動專案",stale.length?`共同活動「${stale.map(p=>p.name).join("、")}」還沒有${oth}的資料：請${oth}的人打開一次這個活動`:"共同活動兩館資料都已同步","proj");
+  return out}
+function preCloseHTML(m){const L=preClose(m),w=L.filter(x=>x.lv==="warn").length;
+  return `<div class="pcl"><div style="font-weight:700;margin-bottom:6px">月結前檢查 <span class="${w?"bad":"ok"}" style="font-weight:700">${w?`⚠ ${w} 項要確認`:"✓ 全部通過"}</span></div>
+    <table class="lst">${L.map(x=>`<tr><td style="width:24px">${x.lv==="ok"?'<span class="ok">✓</span>':x.lv==="warn"?'<span class="bad">⚠</span>':'<span class="mut">ⓘ</span>'}</td><td style="width:110px;font-weight:700">${esc(x.t)}</td><td style="white-space:normal">${x.d}</td><td style="width:70px">${x.lv==="warn"&&x.go?`<button class="btn sm" type="button" data-pcgo="${x.go}">前往</button>`:""}</td></tr>`).join("")}</table></div>`}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-pcgo]");if(!b)return;showView(b.dataset.pcgo)});
+function renderAudit(){const mi=$("au-month");if(!mi.value)mi.value=todayISO().slice(0,7);const ks=$("au-key");
+  if(!ks.options.length)ks.innerHTML=`<option value="">全部</option>`+Object.entries(AUD_KEYS).map(([k,n])=>`<option value="${k}">${n}</option>`).join("")+`<option value="day:">舊日報</option>`;
+  const A=(store.get("audit:"+mi.value)||[]).slice().reverse(),K=ks.value,act=$("au-act").value,src=$("au-src").value,q=$("au-q").value.trim().toLowerCase();
+  const L=A.filter(x=>(!K||(K==="day:"?x.k.startsWith("day:"):x.k===K))&&(!act||x.act===act)&&(!src||(src==="a"?x.src:!x.src))&&(!q||JSON.stringify(x).toLowerCase().includes(q)));
+  const fv=v=>v==null||v===""?'<span class="mut">（空）</span>':esc(typeof v==="object"?JSON.stringify(v).slice(0,60):String(v));
+  const det=x=>x.f?Object.entries(x.f).map(([k,[a,b]])=>`<div><span class="mut">${esc(AUD_F[k]||k)}</span> ${fv(a)} → <b>${fv(b)}</b></div>`).join(""):x.d?`<span class="mut">改了：</span>${x.d.map(esc).join("、")}`:"";
+  $("au-body").innerHTML=`<p class="note" style="margin:0 0 8px">${L.length} 筆${L.length>500?"（只顯示最新 500 筆）":""}。只記本館這台或其他台電腦「在本機」做的修改；別人的修改由他那台電腦記下後同步過來。</p>
+    <div class="tbl-wrap"><table class="hist" style="min-width:980px"><thead><tr><th>時間</th><th>人員</th><th>資料</th><th>動作</th><th style="text-align:left">內容</th><th style="text-align:left">變更</th></tr></thead><tbody>
+    ${L.slice(0,500).map(x=>{const d=new Date(x.t);return `<tr><td style="white-space:nowrap">${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}</td><td style="font-family:var(--f-body)">${esc(x.who||"")}${x.src?' <span class="tag">自動</span>':""}</td>
+      <td style="font-family:var(--f-body)">${esc(x.k.startsWith("day:")?"日報":AUD_KEYS[x.k]||x.k)}</td><td><span class="tag ${x.act==="刪除"?"t-out":x.act==="新增"?"t-in":""}">${esc(x.act)}</span></td>
+      <td style="text-align:left;font-family:var(--f-body)">${esc(x.s||"")}${x.note?`<div class="bad" style="font-size:12px">${esc(x.note)}</div>`:""}</td><td style="text-align:left;font-size:12.5px;font-family:var(--f-body)">${det(x)}</td></tr>`}).join("")||`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px">這個月沒有異動紀錄</td></tr>`}</tbody></table></div>`}
+["au-month","au-key","au-act","au-src"].forEach(id=>document.addEventListener("change",e=>{if(e.target.id===id)renderAudit()}));
+document.addEventListener("input",e=>{if(e.target.id==="au-q")renderAudit()});
 let XVK="adv";
 const xvList=()=>store.get("xv")||[];const saveXV=L=>store.set("xv",L);
 function xvBal(L){let b=0;L.forEach(x=>{const a=num(x.amt);if(x.kind==="adv")b+=x.from==="zk"?a:-a;else b+=x.from==="zb"?-a:a});return b}   // ＋＝竹北欠竹科，−＝竹科欠竹北
@@ -5991,11 +6160,14 @@ document.addEventListener("click",e=>{const t=e.target;if(!t.closest)return;
     const x={id:uid(),kind:XVK,date:$("xv-date").value||todayISO(),from,to,amt,note:$("xv-note").value.trim(),by:cfName(),at:Date.now(),cash:{}};
     if(XVK==="adv"){x.item=$("xv-item").value.trim();x.l2=$("xv-l2").value;x.perM=$("xv-perm").value||x.date.slice(0,7);if(!x.item){toast("請填項目");$("xv-item").focus();return}}
     else x.pay=$("xv-pay").value;
+    {const lm=[x.date,x.perM].find(m=>m&&(lockedM(m,"zk")||lockedM(m,"zb")));if(lm){toast(lockMsg(lm).replace("已月結","在竹科或竹北已月結"));return}}
     const L=xvList();L.push(x);const cid=cfAuthed()?xvCashRec(x):null;if(cid)x.cash[VENUE]=cid;saveXV(L);CACHE=null;renderXV();
     toast(XVK==="adv"?`已登記：${XV_VN[from]}代墊${XV_VN[to]} ${fmt(amt)}${x.l2?`，${+x.perM.slice(5)} 月${l2n(x.l2)}已移到${XV_VN[to]}`:""}`:`已登記還款 ${fmt(amt)}${cid?"，已記入本館現金帳":""}`);return}
   const c=t.closest("[data-xvcash]");if(c){if(!cfAuthed()){toast("記入現金帳需要「現金帳輸入」權限");return}const L=xvList(),x=L.find(y=>y.id===c.dataset.xvcash);if(!x)return;const cid=xvCashRec(x);if(cid){x.cash=x.cash||{};x.cash[VENUE]=cid;saveXV(L);renderXV();toast("已記入本館現金流水帳")}return}
   const d=t.closest("[data-xvdel]");if(d){if(!d.dataset.armed){d.dataset.armed="1";d.textContent="確認?";setTimeout(()=>{if(d.isConnected){delete d.dataset.armed;d.textContent="×"}},3000);return}
-    const L=xvList(),i=L.findIndex(y=>y.id===d.dataset.xvdel);if(i<0)return;const x=L.splice(i,1)[0];const my=(x.cash||{})[VENUE];
+    const L=xvList(),i=L.findIndex(y=>y.id===d.dataset.xvdel);if(i<0)return;
+    {const y=L[i],lm=[y.date,y.perM].find(m=>m&&(lockedM(m,"zk")||lockedM(m,"zb")));if(lm){toast(lockMsg(lm).replace("已月結","在竹科或竹北已月結"));return}}
+    const x=L.splice(i,1)[0];const my=(x.cash||{})[VENUE];
     if(my){const j=CASH.findIndex(y=>y.id===my);if(j>=0){CASH.splice(j,1);saveCASH()}}saveXV(L);CACHE=null;renderXV();
     toast(`已刪除${(x.cash||{})[VENUE==="zk"?"zb":"zk"]?`（${XV_VN[VENUE==="zk"?"zb":"zk"]}現金帳的那筆請到${XV_VN[VENUE==="zk"?"zb":"zk"]}刪除）`:""}`)}});
 function renderHQ(){
@@ -6077,7 +6249,7 @@ $("tx-form").addEventListener("submit",e=>{e.preventDefault();
   if(editDerived){OVR[editId]={l1:$("t-l1").value,l2:$("t-l2").value,period:$("t-period").value,note:$("t-note").value.trim()};saveOVR();toast("已調整科目（原始金額不變）");resetTxForm();renderTx();return}
   const amt=num($("t-amt").value);if(!amt||amt<0){toast("請輸入正數金額，收支方向用「收入／支出」選擇");$("t-amt").focus();return}
   const rec={date:$("t-date").value,branch:$("t-branch").value,dir:tDir,l1:$("t-l1").value,l2:$("t-l2").value,item:$("t-item").value.trim(),amt,pay:$("t-pay").value,paydate:$("t-paydate").value,period:$("t-period").value,note:$("t-note").value.trim(),est:$("t-est").checked};
-  if(isLocked(rec.period)||(rec.paydate&&isLocked(rec.paydate.slice(0,7)))){toast(`${ymLabel(isLocked(rec.period)?rec.period:rec.paydate.slice(0,7))} 已月結，請先到「資金與月結」解除`);return}
+  if(lockedM(rec.period)||(rec.paydate&&lockedM(rec.paydate.slice(0,7)))){toast(`${ymLabel(isLocked(rec.period)?rec.period:rec.paydate.slice(0,7))} 已月結，請先到「資金與月結」解除`);return}
   if(editId){const o=TXm.find(x=>x.id===editId);if(isLocked(o.period)){toast("原交易所在月份已月結");return}Object.assign(o,rec);toast("已更新交易")}else{TXm.push({id:uid(),...rec,createdAt:Date.now()});toast("已新增交易")}
   saveTXm();resetTxForm();$("tx-month").value=rec.period;renderTx()});
 $("t-cancel").addEventListener("click",resetTxForm);
@@ -6245,8 +6417,8 @@ function showView(v){
   $("view-finlock").hidden=true;
   if(v==="funds"){v="cfs";setTimeout(()=>{const w=$("fd-wrap");w&&!w.hidden&&w.scrollIntoView({block:"start"})},80)}   // 2026-12-16 資金與月結已併入現金流量表頁   // 2026-12-08 沒有權限的頁面一律回今日報表
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.view===(v==="sup"?"supay":v)));
-  ["day","history","month","yrep","auth","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","xv","play"].forEach(x=>$("view-"+x).hidden=x!==v);
-  if(v==="xv")renderXV();
+  ["day","history","month","yrep","auth","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","xv","audit","play"].forEach(x=>$("view-"+x).hidden=x!==v);
+  if(v==="xv")renderXV();if(v==="audit")renderAudit();
   if(v==="fin")renderFin();
   if(v==="mpl")renderMPL();
   if(v==="play"){if(!$("pl-month").value)$("pl-month").value=D.date.slice(0,7);renderPlay()}
@@ -6305,8 +6477,8 @@ fixHist();
 
 /* ================= 損益表 v3：大項／小項、月度損益表、完整性檢查、經營指標 ================= */
 const PLV={lv:"sub",zero:false};
-try{const s=JSON.parse(localStorage.getItem("ctp-hs~plv")||"null");if(s)Object.assign(PLV,s)}catch(e){}
-const savePLV=()=>{try{localStorage.setItem("ctp-hs~plv",JSON.stringify(PLV))}catch(e){}};
+try{const s=JSON.parse(LS.getItem(KP+"plv")||"null");if(s)Object.assign(PLV,s)}catch(e){}
+const savePLV=()=>{try{LS.setItem(KP+"plv",JSON.stringify(PLV))}catch(e){}};
 function syncPLV(){document.querySelectorAll("[data-lv]").forEach(b=>b.classList.toggle("on",b.dataset.lv===PLV.lv));document.querySelectorAll(".plzero").forEach(c=>{c.checked=PLV.zero;c.closest("label").hidden=PLV.lv==="main"})}
 function plMemo(TX){const m=new Map();return (p,b)=>{const k=p+"|"+(b||"");if(!m.has(k))m.set(k,PL(TX,p,b));return m.get(k)}}
 function secKeys(n,list){const ks=items(n).slice();list.forEach(x=>Object.keys(x.L[n]||{}).forEach(k=>{if(!ks.includes(k))ks.push(k)}));return ks}
@@ -6356,15 +6528,16 @@ const isCurMonth=p=>p===todayISO().slice(0,7);
 function mpFilters(TX){initFR(TX);
   $("mp-year").innerHTML=yearOpts(TX,FR.y);
   $("mp-month").innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}"${i+1===FR.m?" selected":""}>${i+1} 月</option>`).join("");
-  $("mp-branch").innerHTML=`<option value="">全部館別（合併）</option>`+cfg.branches.map(b=>`<option${b===FR.b?" selected":""}>${esc(b)}</option>`).join("")}
+  if(FR.b===BOTH&&!canBoth())FR.b="";
+  $("mp-branch").innerHTML=`<option value="">${XV_VN[VENUE]}全部（本館）</option>`+(canBoth()?`<option value="${BOTH}"${FR.b===BOTH?" selected":""}>竹科＋竹北（兩館合併）</option>`:"")+cfg.branches.map(b=>`<option${b===FR.b?" selected":""}>${esc(b)}</option>`).join("")}
 function mplParts(){
-  const D0=allData(),{TX}=D0;mpFilters(TX);syncPLV();
+  const D0=allData(),{TX}=D0;mpFilters(TX);syncPLV();if(FR.b===BOTH)fetchOther();
   const get=plMemo(TX);const p=ymOf(FR.y,FR.m),pp=prevYM(p),b=FR.b;const cur=get(p,b),prev=get(pp,b);const pv=prev.n?prev:null;
   const ytdL=[];for(let i=1;i<=FR.m;i++)ytdL.push(get(ymOf(FR.y,i),b));const ytd=sumPL(ytdL);
   const miss=missingFixed(get,p,b),est=miss.reduce((a,x)=>a+x.est,0);const missK=new Map(miss.map(x=>[x.k,x]));
   const estK=new Set(TX.filter(t=>t.est&&t.period===p&&inBranch(t,b)).map(t=>t.l1+"|"+t.l2));
   const src=cfg.histMonths[p]&&HIST.months[p]?"歷史月結資料":"系統日報與交易資料";
-  const title=`月度損益表 <small>${ymLabel(p)} · ${esc(b||"全部館別")} · ${src}${isCurMonth(p)?" · 本月尚未結束":""}</small>`;
+  const title=`月度損益表 <small>${ymLabel(p)} · ${esc(bLbl(b))} · ${src}${isCurMonth(p)?" · 本月尚未結束":""}</small>`;
   if(!cur.n)return {title,p,empty:true};
   const kpi=(k,v,m,cls="")=>`<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="m">${m}</div></div>`;
   const kpis=`<div class="kpis">${kpi("營業收入淨額",fmt(cur.net),mom(cur.net,pv&&pv.net),"hero")}${kpi("營業毛利",fmt(cur.gp),`<span>毛利率 ${fpct(cur.gm)}</span>`)}${kpi("營業利益",fmt(cur.op),`<span>營業利益率 ${fpct(cur.om)}</span>`,cur.op<0?"flag":"")}${kpi("本期淨利",fmt(cur.ni),`<span>淨利率 ${fpct(cur.nm)}</span>`,cur.ni<0?"flag":"")}</div>`;
@@ -6420,7 +6593,7 @@ document.addEventListener("click",e=>{const x=e.target.closest("[data-rrq]");if(
 document.addEventListener("change",e=>{const x=e.target.closest("[data-rrg]");if(!x||!/^\d{4}-\d{2}$/.test(x.value))return;RRG=Object.assign({},RRG,{[x.dataset.rrg]:x.value,k:""});renderMPL()});
 function renderMPL(){const P=mplParts();$("mp-title").innerHTML=P.title;
   if(P.empty){$("mp-body").innerHTML=`<div class="empty-state"><p>${ymLabel(P.p)}沒有損益資料。可以用上方 ◀ ▶ 切換月份。</p></div>`;return}
-  $("mp-body").innerHTML=P.rat+`<div style="height:14px"></div>`+P.kpis+(P.chk?`<div style="height:14px"></div>`+P.chk:"")+`<div style="height:14px"></div>`+P.pl}   // 2026-12-12 經營分析指標移到最上方
+  $("mp-body").innerHTML=(FR.b===BOTH?bothNote([P.p,prevYM(P.p)]):"")+P.rat+`<div style="height:14px"></div>`+P.kpis+(P.chk?`<div style="height:14px"></div>`+P.chk:"")+`<div style="height:14px"></div>`+P.pl}   // 2026-12-12 經營分析指標移到最上方
 ["mp-year","mp-month","mp-branch"].forEach(id=>$(id).addEventListener("change",()=>{FR.y=+$("mp-year").value;FR.m=+$("mp-month").value;FR.b=$("mp-branch").value;renderMPL()}));
 /* 2026-12-03 逐日 CSV：對應試算表「每日明細」A～Q 欄，不含標題列；只算日報（不含零用金庫、手動交易） */
 function dayRowsCSV(m){const {TX}=allData();const byD={};TX.forEach(t=>{if(t.src==="daily"&&t.date&&t.date.startsWith(m))(byD[t.date]=byD[t.date]||[]).push(t)});
@@ -6473,13 +6646,13 @@ $("dd-tx").addEventListener("click",()=>{if(!DDQ)return;$("dd").hidden=true;show
    安全規則依 workspace 文件的 acl（每個 Google 帳號一筆 {name,zk,zb,fin,cashV,cashE}）決定能讀寫哪些集合。
    這台電腦裡的資料鍵＝「實體鍵」pk：竹科與共用照舊（day:2026-12-01、cfg），竹北加「zb~」。待上傳清單與合併基準都用實體鍵。 */
 const FB_BAKED={apiKey:"AIzaSyD8pREJiBxJCX-mCYULOm5rU_e1uNGkOcg",authDomain:"ctphq-oms.firebaseapp.com",projectId:"ctphq-oms",storageBucket:"ctphq-oms.firebasestorage.app",messagingSenderId:"986562916757",appId:"1:986562916757:web:7d17df9b555fc58a8c869c"};               // 部署時可直接貼上 firebaseConfig，同事打開網址就不用再設定
-const WS_ID="ctp-hsinchu";
+const WS_ID=TEST?"ctp-hsinchu-test":"ctp-hsinchu";
 const OWNER="samandy910@gmail.com";
 const FB_VER="10.12.2";
-const SK={base:"ctp-hs~b:",pend:"ctp-hs~pending",ts:"ctp-hs~ts",ws:"ctp-hs~ws",conf:"ctp-hs~fbconf",last:"ctp-hs~lastsync",perm:"ctp-hs~perm",venue:"ctp-hs~venue"};
-const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
-const lsSet=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
-const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const SK={base:KP+"b:",pend:KP+"pending",ts:KP+"ts",ws:KP+"ws",conf:KP+"fbconf",last:KP+"lastsync",perm:KP+"perm",venue:KP+"venue"};
+const lsGet=k=>{try{return LS.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{LS.setItem(k,v);return true}catch(e){return false}};
+const lsDel=k=>{try{LS.removeItem(k)}catch(e){}};
 const CLOUD={conf:null,api:null,user:null,ws:null,state:"off",msg:"",ready:false,pend:new Set(),inflight:new Set(),again:new Set(),due:new Set(),timers:{},unsubs:[],lts:{},needRender:false,retry:null,pwh:undefined,pwList:null};
 
 /* ---------- 分館集合與實體鍵 ---------- */
@@ -6526,7 +6699,7 @@ const baseGet=pk=>{const s=lsGet(SK.base+pk);if(s==null)return undefined;try{ret
 const baseSet=(pk,v)=>{if(v==null)lsDel(SK.base+pk);else lsSet(SK.base+pk,JSON.stringify(v))};
 const writeLocal=(pk,v)=>{if(v==null)lsDel(P+pk);else lsSet(P+pk,JSON.stringify(v))};
 const savePend=()=>lsSet(SK.pend,JSON.stringify([...CLOUD.pend]));
-function localPhys(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(P))out.push(k.slice(P.length))}}catch(e){}return out}
+function localPhys(){const out=[];try{for(let i=0;i<LS.length;i++){const k=LS.key(i);if(k&&k.startsWith(P))out.push(k.slice(P.length))}}catch(e){}return out}
 /* 目前這一館（含共用）的資料鍵，給試算表「全部上傳」用 */
 function localKeys(){return localPhys().map(pkParse).filter(p=>scopeOf(p.k)==="shared"||p.v===VENUE).map(p=>p.k)}
 /* 實體鍵若屬於目前畫面這一館（或共用），回傳程式用的資料鍵，否則 null */
@@ -6551,6 +6724,7 @@ async function fbCloud(conf){
     setAcl:(members,acl)=>FS.updateDoc(wsRef,{members,acl}),
     setWsFlag:o=>FS.updateDoc(wsRef,o),
     fetchAll:async c=>(await FS.getDocs(colR(c))).docs.map(conv),
+    getOne:async(c,k)=>{const d=await FS.getDoc(FS.doc(colR(c),k));return d.exists()?conv(d):null},   // 2026-12-14 兩館合併：讀另一館的單一文件
     listIds:async c=>(await FS.getDocs(colR(c))).docs.map(d=>d.id),
     listen:(c,since,cb,err)=>FS.onSnapshot(FS.query(colR(c),FS.where("ts",">=",FS.Timestamp.fromMillis(since||0))),snap=>{
       const out=[];snap.docChanges().forEach(ch=>{if(ch.type!=="removed"&&!ch.doc.metadata.hasPendingWrites)out.push(conv(ch.doc))});if(out.length)cb(out)},err),
@@ -6835,7 +7009,7 @@ document.addEventListener("submit",e=>{if(e.target.id!=="cc-add")return;e.preven
    每次存檔後，把變動的資料送到 Google 試算表：
    ・原始資料：每個資料鍵一列（完整 JSON，可用來還原）
    ・日報、場次、零用金庫、掛帳、手動交易：整理成表格，方便直接查看與追蹤 */
-const SHK={pend:"ctp-hs~shpend"+(VP?"~zb":""),last:"ctp-hs~shlast"+(VP?"~zb":""),err:"ctp-hs~sherr"+(VP?"~zb":"")};   // 2026-12-08 竹北的試算表備份另外計算（竹北用自己的試算表，設定存在 vcfg）
+const SHK={pend:KP+"shpend"+(VP?"~zb":""),last:KP+"shlast"+(VP?"~zb":""),err:KP+"sherr"+(VP?"~zb":"")};   // 2026-12-08 竹北的試算表備份另外計算（竹北用自己的試算表，設定存在 vcfg）
 const SHEET={pend:new Set(),touched:{},timer:null,busy:false};
 try{SHEET.pend=new Set(JSON.parse(lsGet(SHK.pend)||"[]"))}catch(e){}
 const shSave=()=>lsSet(SHK.pend,JSON.stringify([...SHEET.pend]));
@@ -6931,7 +7105,7 @@ window.addEventListener("online",()=>{if(shOn())sheetFlush()});
       else cfg.people.push(normPerson({id:r.id||uid(),name:nm,role:"",kind:"外部支援",rate:r.rate??"",travel:r.travel??"",contact:r.contact||"",note:r.note||"",active:r.active!==false}))});
     cfg.supMerged=true;ch=true}
   if(ch)saveCfg()})();
-fillLists();renderDay();cloudInit();
+fillLists();renderDay();if(CALC)calcRun();else cloudInit();
 })();
 </script>
 </body>
