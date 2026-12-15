@@ -216,6 +216,8 @@ textarea.in{height:auto;min-height:74px;resize:vertical;line-height:1.5}
 #am-body .am-kpi div{background:var(--head);border-radius:8px;padding:8px 12px;min-width:150px}#am-body .am-kpi b{display:block;font:700 20px var(--f-num)}
 #am-body .am-kpi small{color:var(--muted)}#am-day td,#am-day th{white-space:nowrap}#am-day .t{background:#eef5fd}#am-day .m{background:#fff6d4}
 #am-day tr.chk-bad td{background:#fef2f2}.am-quick{display:inline-flex;gap:4px;flex-wrap:wrap}
+.vtag{font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:#e0f2fe;color:#075985;vertical-align:middle}
+.vtag.zb{background:#dcfce7;color:#166534}
 #hist .hcol-t{background:#eef5fd}#hist .hcol-m{background:#fff6d4}
 .dist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .dist span{font:12px var(--f-num);background:var(--head);border-radius:5px;padding:3px 8px}
@@ -1657,20 +1659,27 @@ body.s-dragmode,body.s-dragmode *{cursor:grabbing!important;user-select:none!imp
     </div>
     <div class="grid3">
       <div class="card">
-        <div class="card-h"><h2>保底限時／一般賽事</h2><span class="spacer"></span><button class="btn sm add" type="button" data-addref="tlt">＋ 新增</button></div>
+        <div class="card-h"><h2>保底限時／一般賽事 <span class="vtag" data-vtag="1"></span></h2><span class="spacer"></span><button class="btn sm add" type="button" data-addref="tlt">＋ 新增</button></div>
         <table class="ref"><thead><tr><th>參賽費用</th><th>入獎池</th><th>行政費</th><th>時長（分）</th><th></th></tr></thead><tbody id="ref-tlt"></tbody></table>
       </div>
       <div class="card">
-        <div class="card-h"><h2>MTT 保證獎池賽</h2><span class="spacer"></span><button class="btn sm add" type="button" data-addref="mttList">＋ 新增</button></div>
+        <div class="card-h"><h2>MTT 保證獎池賽 <span class="vtag" data-vtag="1"></span></h2><span class="spacer"></span><button class="btn sm add" type="button" data-addref="mttList">＋ 新增</button></div>
         <table class="ref"><thead><tr><th>參賽費用</th><th>入獎池</th><th>行政費</th><th></th></tr></thead><tbody id="ref-mtt"></tbody></table>
       </div>
       <div>
         <div class="card">
           <div class="card-h"><h2>類別與提撥</h2></div>
           <p class="note" style="margin:0 0 4px">零用金請款類別：2026-12 起改為固定分類（日常消耗品細項、固定費用等），各類別每月上限在「授權預算／請款申請」頁設定。</p><label class="f" hidden><span>零用金請款類別（舊設定，已停用）</span><textarea class="in" id="cfg-vcats" rows="6"></textarea></label>
+          <p class="note" style="margin:6px 0 0">比賽名稱、大祕寶每場提撥＝兩館共用；入會費＝各館自己設定。</p>
           <label class="f" style="margin-top:8px"><span>MTT 比賽名稱（一行一個）</span><textarea class="in" id="cfg-names" rows="7"></textarea></label>
           <label class="f" style="margin-top:8px"><span>大祕寶每場提撥</span><input class="in n" id="cfg-jp" inputmode="numeric"></label>
-          <label class="f" style="margin-top:8px"><span>入會費（每位新會員）</span><input class="in n" id="cfg-joinfee" inputmode="numeric"></label>
+          <label class="f" style="margin-top:8px"><span>入會費（每位新會員）<span class="vtag" data-vtag="1"></span></span><input class="in n" id="cfg-joinfee" inputmode="numeric"></label>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>資金名稱 <span class="vtag" data-vtag="1"></span></h2></div>
+          <p class="note" style="margin:0 0 6px">現金流量表、資金與月結、NO哥代管帳等畫面上顯示的名稱。兩館的錢分開記帳，這裡只改顯示的名字。</p>
+          <label class="f"><span>銀行帳戶名稱</span><input class="in" id="cfg-fn-bank" placeholder="例如：凱基銀行"></label>
+          <label class="f" style="margin-top:8px"><span>代管人（現金交給誰保管）</span><input class="in" id="cfg-fn-who" placeholder="例如：NO哥"></label>
         </div>
         <div class="card">
           <div class="card-h"><h2>備份</h2></div>
@@ -1779,9 +1788,10 @@ const uid=()=>Math.random().toString(36).slice(2,9);
    範圍 scopeOf(k)：shared＝兩館共用（設定 cfg、班表 sched:、活動專案 proj）；fin＝財務（fin:*，fin:xfer 除外，大祕寶頁會寫）；
    cash＝現金帳（cash、cashchk）；data＝其餘（日報、零用金庫、掛帳…）。雲端依「館別 × 範圍」放在不同集合，由安全規則控管誰能讀寫。 */
 const VENUES={zk:"竹科",zb:"竹北"};
+const VNAME=()=>(VENUE==="zb"?(cfg.homeBranch||"竹北館"):"竹科旗艦館");   // 2026-12-15 列印抬頭依館別
 const VENUE=(()=>{try{return LS.getItem(KP+"venue")==="zb"?"zb":"zk"}catch(e){return "zk"}})();
 const VP=VENUE==="zb"?"zb~":"";
-const scopeOf=k=>k==="cfg"||k==="proj"||k==="xv"||k.startsWith("sched:")?"shared":k==="cash"||k==="cashchk"||k==="fin:hq"||k==="fin:recon"||k==="nogl"?"cash":k.startsWith("fin:")&&k!=="fin:xfer"?"fin":"data";
+const scopeOf=k=>k==="cfg"||k==="proj"||k==="xv"||k.startsWith("sched:")||k.startsWith("jpd:")?"shared":k==="cash"||k==="cashchk"||k==="fin:hq"||k==="fin:recon"||k==="nogl"?"cash":k.startsWith("fin:")&&k!=="fin:xfer"?"fin":"data";
 const physK=k=>scopeOf(k)==="shared"?k:VP+k;
 /* 2026-12-13 館際代墊／還款 store "xv"（共用範圍，兩館同一本帳）：[{id,kind:"adv"|"rep",date,from,to,amt,item,l2,perM,pay,note,by,at,cash:{zk:現金id,zb:現金id}}]
    adv＝from 館先付了 to 館該負擔的費用；rep＝from 館還錢給 to 館。現金方式的還款可在各館現金流水帳各記一筆（付出：現金支出「館際還款」，不進損益；收到：其他收入） */
@@ -1837,8 +1847,10 @@ const DEF_VCATS=["日常消耗品支出","清潔耗材支出","電信費","水�
 const DEF_PEOPLE=["七七","鴨子","JJ","Jimmy","阿申","子皓","ZOEY","阿杰"];
 let cfg=Object.assign({tlt:clone(DEF_TLT),mttList:clone(DEF_MTT),names:DEF_NAMES.slice(),staff:[],jpPer:500,vaultCats:DEF_VCATS.slice(),jpPeriods:[]},store.get("cfg")||{});
 /* 2026-12-08 各館自己的設定：日報所屬館別、試算表備份、各項支出預算。竹科沿用 cfg 裡原本的值；竹北另存在「vcfg」（竹北資料範圍），共用 cfg 裡這幾欄維持竹科的值。 */
-const VCF=["homeBranch","sheet","expBudget"];
-function applyVCfg(){if(VENUE!=="zb")return;const v=store.get("vcfg")||{};VCF.forEach(k=>{if(k in v)cfg[k]=v[k];else delete cfg[k]});
+const VCF=["homeBranch","sheet","expBudget","tlt","mttList","joinFee","fundNames"];
+/* 2026-12-15 竹北可以有自己的級別／行政費／入獎池（tlt、mttList）、入會費、資金名稱（fundNames）。竹北還沒設定過的，先沿用竹科的值（fundNames 除外），改了才存到 vcfg。 */
+const VCF_INH=["tlt","mttList","joinFee"];
+function applyVCfg(){if(VENUE!=="zb")return;const v=store.get("vcfg")||{};VCF.forEach(k=>{if(k in v)cfg[k]=clone(v[k]);else if(VCF_INH.includes(k)&&k in cfg)cfg[k]=clone(cfg[k]);else delete cfg[k]});
   if(!Array.isArray(cfg.branches)||!cfg.branches.length)cfg.branches=["竹科旗艦館"];
   let zb=cfg.branches.find(b=>/竹北/.test(b));if(!zb){cfg.branches.push("竹北館");zb="竹北館"}cfg.homeBranch=zb}
 applyVCfg();
@@ -1847,7 +1859,8 @@ DEF_TLT.forEach(d=>{const r=cfg.tlt.find(x=>+x.buy===d.buy);if(!r)cfg.tlt.push(J
 if(!Array.isArray(cfg.people))cfg.people=(cfg.staff&&cfg.staff.length?cfg.staff:DEF_PEOPLE).map(name=>({name,role:"",active:true}));
 if(!cfg.vaultCats)cfg.vaultCats=DEF_VCATS.slice();if(!cfg.vaultCats.includes("獎盃支出"))cfg.vaultCats.splice(Math.max(0,cfg.vaultCats.indexOf("活動支出")+1),0,"獎盃支出");if(!cfg.jpPeriods)cfg.jpPeriods=[];
 function saveCfg(){if(VENUE!=="zb")return store.set("cfg",cfg);
-  const sh=store.get("cfg")||{},o=Object.assign({},cfg),v={};VCF.forEach(k=>{if(k in cfg)v[k]=cfg[k];if(k in sh)o[k]=sh[k];else delete o[k]});
+  const sh=store.get("cfg")||{},o=Object.assign({},cfg),v={};
+  VCF.forEach(k=>{if(k in cfg)v[k]=cfg[k];if(k in sh)o[k]=sh[k];else delete o[k]});   // 竹北第一次存設定後，級別等就是竹北自己的一份
   store.set("vcfg",v);return store.set("cfg",o)}
 
 const todayISO=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
@@ -1947,7 +1960,7 @@ function syncSupXV(d){AUD_SRC="自動";try{
   if(ch){store.set("xv",L);try{CACHE=null}catch(e){}}
 }catch(e){console.error(e)}finally{AUD_SRC=""}}
 function persist(){if(lockedM(D.date)){if(!persist.warned){persist.warned=1;toast(lockMsg(D.date));setTimeout(()=>persist.warned=0,4000)}return}
-  D.updatedAt=Date.now();syncSupXV(D);if(hasContent(D)||store.get("day:"+D.date)){if(!store.set("day:"+D.date,D)){toast("儲存失敗：瀏覽器空間已滿，請到「設定」下載備份後刪除舊資料");return false}}return true}
+  D.updatedAt=Date.now();syncSupXV(D);if((cfg.jpPeriods||[]).length)jpSyncSoon();if(hasContent(D)||store.get("day:"+D.date)){if(!store.set("day:"+D.date,D)){toast("儲存失敗：瀏覽器空間已滿，請到「設定」下載備份後刪除舊資料");return false}}return true}
 function save(){
   dirty=true;setStatus();clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{saveTimer=null;persist();dirty=false;setStatus()},400);
@@ -2311,7 +2324,7 @@ function printHTML(d){
   const play=d.play.filter(r=>(r.who||"").trim()||num(r.pl));
   const playTbl=`<table class="lg">${play.length?play.map(r=>`<tr><td>${esc(r.who)}</td><td>${esc(r.sess)}</td><td class="v">${fmt(num(r.pl))}</td></tr>`).join(""):`<tr><td style="color:#8a8fa8">無</td><td></td><td></td></tr>`}</table>`;
   return `<div class="pr">
-    <div class="mast"><div><div class="org">華人德州撲克競技協會 · 竹科旗艦館</div><div class="ttl">工作日誌</div></div><div class="dt">${d.date.replace(/-/g,"/")}<span>（${wdOf(d.date)}）</span></div></div>
+    <div class="mast"><div><div class="org">華人德州撲克競技協會 · ${esc(VNAME())}</div><div class="ttl">工作日誌</div></div><div class="dt">${d.date.replace(/-/g,"/")}<span>（${wdOf(d.date)}）</span></div></div>
     <div class="crew"><div><i>早班值班</i><b>${esc(d.staff.em)}</b></div><div><i>早班櫃台</i><b>${esc(d.staff.ec)}</b></div><div class="l"><i>晚班值班</i><b>${esc(d.staff.lm)}</b></div><div class="l"><i>晚班櫃台</i><b>${esc(d.staff.lc)}</b></div></div>
     <div class="kp"><div><i>限時流水</i><b>${fmt(R.T.grossT)}</b></div><div><i>限時發放獎金</i><b>${fmt(R.T.prizeT)}</b></div><div><i>MTT 流水</i><b>${fmt(R.T.grossM)}</b></div><div><i>MTT 發放獎金</i><b>${fmt(R.T.prizeM)}</b></div><div><i>場次／人次</i><b>${R.T.sess} / ${fmt(R.T.heads)}</b></div>
       <div><i>應得金額</i><b>${fmt(R.due)}</b></div><div class="hl"><i>本日實得</i><b>${fmt(R.should)}</b></div><div class="${R.hasCount&&R.err!==0?"bad":""}"><i>錯帳金額</i><b>${R.hasCount?fmt(R.err):""}</b></div></div>
@@ -2329,7 +2342,7 @@ function printHTML(d){
       <div><div class="bx-h">其他備註</div><div class="memo">${(d.mem||[]).filter(r=>(r.mid||"").trim()).length?`新會員：${(d.mem||[]).filter(r=>(r.mid||"").trim()).map(r=>`${esc(r.mid)}${r.fee?"":"（未收入會費）"}${r.ticket?"":"（未發票券）"}`).join("、")}<br>`:""}${esc(d.note)}</div></div>
     </div>
     <div class="sign"><div>早班值班簽核</div><div>晚班值班簽核</div><div>店長覆核</div></div>
-    <div class="foot"><span>竹科旗艦館 · 每日報表</span><span>列印時間 ${new Date().toLocaleString("zh-TW",{hour12:false})}</span></div>
+    <div class="foot"><span>${esc(VNAME())} · 每日報表</span><span>列印時間 ${new Date().toLocaleString("zh-TW",{hour12:false})}</span></div>
   </div>`;
 }
 let curView="day";
@@ -2431,7 +2444,7 @@ $("h-csv").addEventListener("click",()=>{
   const H=["日期","星期","場次","人次","總流水","發放獎金","營收補入","賽事剩餘現金","支出合計","應得金額","入會費","貼咖盈虧","補充零用金","掛帳未收","收回掛帳","本日實得","實際點收現金","錯帳金額","大祕寶費用","早班大眾","早班中階","早班高額","早班豪客","晚班大眾","晚班中階","晚班高額","晚班豪客","早班行政費","晚班行政費","早班優惠折抵","晚班優惠折抵","早班活動票券","晚班活動票券","早班點餐公關","晚班點餐公關","早班值班","晚班值班","錯帳原因","備註","跨班大眾","跨班中階","跨班高額","跨班豪客","跨班行政費","跨班優惠折抵","跨班活動票券","跨班點餐公關","人力支援","其他收入／回帳"];
   const q=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
   const rows=list.map(d=>{const R=compute(d);return [d.date,wdOf(d.date),R.T.sess,R.T.heads,R.T.gross,R.T.prize,R.T.sup,R.T.rem,R.E.total,R.due,num(d.join),R.pl,R.E.petty,R.crNew,R.crBack,R.should,R.hasCount?R.counted:"",R.hasCount?R.err:"",R.jpFee,...R.A.早.t,...R.A.晚.t,R.A.早.fee,R.A.晚.fee,R.A.早.disc,R.A.晚.disc,R.A.早.tk,R.A.晚.tk,R.A.早.meal,R.A.晚.meal,d.staff.em,d.staff.lm,d.errNote,d.note,...R.A.跨.t,R.A.跨.fee,R.A.跨.disc,R.A.跨.tk,R.A.跨.meal,R.E.support,R.E.oth].map(q).join(",")});
-  download(`竹科日報_${m}.csv`,"﻿"+[H.join(","),...rows].join("\r\n"),"text/csv");
+  download(`${XV_VN[VENUE]}日報_${m}.csv`,"﻿"+[H.join(","),...rows].join("\r\n"),"text/csv");
 });
 
 /* ================= 設定 ================= */
@@ -2440,7 +2453,7 @@ function renderSettings(){renderCFPw();
     return `<tr class="${bad?"bad":""}"><td><input class="in n" data-ref="${key}.${i}.buy" value="${esc(r.buy)}" inputmode="numeric"></td><td><input class="in n" data-ref="${key}.${i}.pool" value="${esc(r.pool)}" inputmode="numeric"></td><td><input class="in n" data-ref="${key}.${i}.fee" value="${esc(r.fee)}" inputmode="numeric"></td>${key==="tlt"?`<td><input class="in n" data-ref="${key}.${i}.dur" value="${esc(r.dur??"")}" inputmode="numeric"></td>`:""}<td class="x"><button type="button" class="icon-x" data-delref="${key}.${i}" aria-label="刪除">×</button></td></tr>`};
   $("ref-tlt").innerHTML=cfg.tlt.map((r,i)=>row("tlt",r,i)).join("");
   $("ref-mtt").innerHTML=cfg.mttList.map((r,i)=>row("mttList",r,i)).join("");
-  $("cfg-vcats").value=cfg.vaultCats.join("\n");$("cfg-names").value=cfg.names.join("\n");$("cfg-jp").value=cfg.jpPer;$("cfg-joinfee").value=cfg.joinFee??200;
+  $("cfg-vcats").value=cfg.vaultCats.join("\n");$("cfg-names").value=cfg.names.join("\n");$("cfg-jp").value=cfg.jpPer;document.querySelectorAll("[data-vtag]").forEach(x=>{x.textContent=XV_VN[VENUE]+"自己的設定";x.classList.toggle("zb",VENUE==="zb")});$("cfg-fn-bank").value=FN().bank;$("cfg-fn-who").value=FN().who;$("cfg-joinfee").value=cfg.joinFee??200;
   let bytes=0;try{for(let i=0;i<LS.length;i++){const k=LS.key(i);if(k.startsWith(P))bytes+=(LS.getItem(k)||"").length*2}}catch(e){}
   $("bk-info").textContent=`目前存有 ${store.days().length} 天報表，約 ${(bytes/1024).toFixed(0)} KB（瀏覽器上限約 5,000 KB，足夠存好幾年）。`;
   fillLists();
@@ -2457,6 +2470,7 @@ setv.addEventListener("input",e=>{
   if(e.target.id==="cfg-names"){cfg.names=e.target.value.split("\n").map(s=>s.trim()).filter(Boolean);saveCfg();fillLists()}
   if(e.target.id==="cfg-jp"){cfg.jpPer=num(e.target.value);saveCfg()}
   if(e.target.id==="cfg-joinfee"){cfg.joinFee=num(e.target.value);saveCfg()}
+  if(e.target.id==="cfg-fn-bank"||e.target.id==="cfg-fn-who"){cfg.fundNames=Object.assign({},cfg.fundNames||{},{[e.target.id==="cfg-fn-bank"?"bank":"who"]:e.target.value.trim()});saveCfg();fnApply();toast("已更新資金名稱")}
 });
 setv.addEventListener("change",e=>{const p=e.target.dataset.ref;if(!p)return;const k=p.split(".")[0];cfg[k].sort((a,b)=>(num(a.buy)||1e12)-(num(b.buy)||1e12));saveCfg();renderSettings()});
 setv.addEventListener("click",e=>{
@@ -2573,7 +2587,7 @@ function monthHTML(m){
     const R=r.R;return `<tr><td>${d}</td><td class="r">${R.T.sess}</td><td class="r">${fmt(R.T.heads)}</td><td class="r">${fmt(R.T.gross)}</td><td class="r">${fmt(r.fee)}</td><td class="r">${fmt(r.disc)}</td><td class="r">${R.T.sup?fmt(R.T.sup):""}</td>
       <td class="r b">${fmt(R.T.rem)}</td><td class="r">${fmt(R.E.total)}</td><td class="r">${fmt(R.should)}</td><td class="r ${R.hasCount&&R.err?"neg":""}">${R.hasCount?fmt(R.err):""}</td><td class="r">${r.vOut?fmt(r.vOut):""}</td><td class="r">${r.vIn?fmt(r.vIn):""}</td></tr>`}).join("");
   return `<div class="pr">
-    <div class="mast"><div><div class="org">華人德州撲克競技協會 · 竹科旗艦館</div><div class="ttl">月報表</div></div><div class="dt">${M.y} 年 ${M.mo} 月</div></div>
+    <div class="mast"><div><div class="org">華人德州撲克競技協會 · ${esc(VNAME())}</div><div class="ttl">月報表</div></div><div class="dt">${M.y} 年 ${M.mo} 月</div></div>
     <div class="kp"><div class="hl"><i>賽事營收</i><b>${fmt(S.rem)}</b></div><div><i>行政費總額</i><b>${fmt(S.fee)}</b></div><div><i>日報支出</i><b>${fmt(S.exp)}</b></div>
       <div><i>金庫支出</i><b>${fmt(S.vOut)}</b></div><div><i>估算淨額</i><b>${fmt(M.net)}</b></div><div class="${S.err?"bad":""}"><i>錯帳合計</i><b>${fmt(S.err)}</b></div></div>
     <h3>每日營收與金庫支出 <small>營業 ${S.days} 天 · ${S.sess} 場 · ${fmt(S.heads)} 人次</small></h3>
@@ -2594,7 +2608,7 @@ function monthHTML(m){
       <div><div class="bx-h">金庫支出：依類別<b>${fmt(S.vOut)}</b></div><table class="lg">${M.catRows.length?M.catRows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${fmt(v)}</td></tr>`).join(""):`<tr><td style="color:#8a8fa8">本月沒有金庫請款</td><td></td></tr>`}</table></div>
     </div>
     <div class="sign"><div>製表</div><div>店長覆核</div><div>主管簽核</div></div>
-    <div class="foot"><span>竹科旗艦館 · 月報表</span><span>列印時間 ${new Date().toLocaleString("zh-TW",{hour12:false})}</span></div>
+    <div class="foot"><span>${esc(VNAME())} · 月報表</span><span>列印時間 ${new Date().toLocaleString("zh-TW",{hour12:false})}</span></div>
   </div>`;
 }
 $("mo-month").addEventListener("change",renderMonth);
@@ -2606,7 +2620,7 @@ $("mo-csv").addEventListener("click",()=>{
   const rows=M.rows.map(r=>{if(!r.has)return [r.date,wdOf(r.date),"","","","","","","","","","","","",r.vOut||"",r.vIn||""];const R=r.R;
     return [r.date,wdOf(r.date),R.T.sess,R.T.heads,R.T.gross,r.fee,r.disc,R.T.sup,R.T.rem,R.E.total,R.E.petty,R.due,R.should,R.hasCount?R.err:"",r.vOut||"",r.vIn||""]});
   const S=M.S;rows.push(["合計","",S.sess,S.heads,S.gross,S.fee,S.disc,S.sup,S.rem,S.exp,S.petty,S.due,S.should,S.err,S.vOut,S.vIn]);
-  download(`竹科月報_${m}.csv`,"﻿"+[H.join(","),...rows.map(r=>r.join(","))].join("\r\n"),"text/csv");
+  download(`${XV_VN[VENUE]}月報_${m}.csv`,"﻿"+[H.join(","),...rows.map(r=>r.join(","))].join("\r\n"),"text/csv");
 });
 
 /* ================= 年報貼上資料（依年度報表試算表格式，第 3–19 列） =================
@@ -3741,9 +3755,18 @@ function renderSched(){
   $("sc-split").value=schedSplit();renderFind();renderGrid();scPreview()}
 
 /* ================= 大祕寶 ================= */
-let jpSel=null;
+/* 2026-12-15 大祕寶兩館共享：檔期（cfg.jpPeriods）、每場提撥本來就共用；每館把自己每天的提撥與發放存成共用摘要 jpd:zk／jpd:zb
+   ＝{at,days:{日期:{n,amt}},pays:[{id,date,amt,note,from}]}，大祕寶頁加總兩館。每館開大祕寶頁或存日報後自動更新自己的摘要。 */
+let jpSel=null,jpT=0;
+function jpSyncOwn(){try{const ps=cfg.jpPeriods||[];if(!ps.length)return;let st=ps.reduce((a,p)=>p.start<a?p.start:a,"9999");const lim=isoAdd(todayISO(),-400);if(st<lim)st=lim;
+  const days={};store.days().filter(x=>x>=st).forEach(x=>{const R=compute(loadDay(x));if(R.T.jpSess||R.jpFee)days[x]={n:R.T.jpSess,amt:R.jpFee}});
+  const pays=(typeof XF!=="undefined"?XF:[]).filter(x=>x.to==="jp"&&x.date>=st).map(x=>({id:x.id,date:x.date,amt:num(x.amt),note:x.note||"",from:x.from}));
+  const o=store.get("jpd:"+VENUE)||{};if(JSON.stringify(o.days||{})===JSON.stringify(days)&&JSON.stringify(o.pays||[])===JSON.stringify(pays))return;
+  store.set("jpd:"+VENUE,{at:Date.now(),days,pays})}catch(e){console.error(e)}}
+const jpSyncSoon=()=>{clearTimeout(jpT);jpT=setTimeout(jpSyncOwn,4000)};
 const isoAdd=(iso,n)=>{const d=new Date(iso+"T00:00:00");d.setDate(d.getDate()+n);return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 function renderJP(){
+  jpSyncOwn();const OV=VENUE==="zk"?"zb":"zk",OTHJ=store.get("jpd:"+OV)||{days:{},pays:[]},OD=OTHJ.days||{},OP=OTHJ.pays||[];
   const ps=cfg.jpPeriods;
   if(!ps.find(p=>p.id===jpSel))jpSel=(ps.find(p=>p.start<=todayISO()&&todayISO()<=p.end)||ps[ps.length-1]||{}).id||null;
   $("jp-period").innerHTML=ps.length?ps.map(p=>`<option value="${p.id}"${p.id===jpSel?" selected":""}>${esc(p.name)}（${p.start.slice(5).replace("-","/")}–${p.end.slice(5).replace("-","/")}）</option>`).join(""):`<option>尚無檔期</option>`;
@@ -3752,13 +3775,17 @@ function renderJP(){
   const days=[];let d=p.start,guard=0;while(d<=p.end&&guard++<400){days.push(d);d=isoAdd(d,1)}
   const saved=new Set(store.days());let acc=num(p.base),sess=0,filled=0,useT=0,bal=num(p.base);
   const pays=XF.filter(x=>x.to==="jp"&&x.date>=p.start&&x.date<=p.end).sort((a,b)=>a.date<b.date?-1:1);const payT=pays.reduce((a,x)=>a+num(x.amt),0);
+  const opays=OP.filter(x=>x.date>=p.start&&x.date<=p.end);const opayT=opays.reduce((a,x)=>a+num(x.amt),0);let ownT=0,othT=0;
   const rows=days.map(x=>{let n=0,amt=0,use=0,has=saved.has(x);
     if(has){const d=loadDay(x);const R=compute(d);n=R.T.jpSess;amt=R.jpFee;use=0;if(R.T.sess)filled++}
-    const cashOut=pays.filter(y=>y.date===x).reduce((a,y)=>a+num(y.amt),0);
-    sess+=n;acc+=amt;useT+=use;bal+=amt-use-cashOut;
-    return `<tr class="${x===todayISO()?"cur":""}"><td>${x.slice(5).replace("-","/")} ${wdOf(x)}</td><td>${has?n:""}</td><td>${has?fmt(amt):""}</td><td>${use||cashOut?`<span style="color:var(--bad)">${fmt(use+cashOut)}</span>`:""}</td><td>${x<=todayISO()||has?fmt(bal):""}</td><td class="act">${has?`<button class="btn sm" data-jpopen="${x}">開啟報表</button>`:(x<=todayISO()?`<span class="s-warn">未填報</span>`:"")}</td></tr>`}).join("");
-  const total=acc;
-  $("jp-body").innerHTML=`
+    const on=num((OD[x]||{}).n),oa=num((OD[x]||{}).amt);
+    const cashOut=pays.filter(y=>y.date===x).reduce((a,y)=>a+num(y.amt),0)+opays.filter(y=>y.date===x).reduce((a,y)=>a+num(y.amt),0);
+    sess+=n+on;acc+=amt+oa;ownT+=amt;othT+=oa;useT+=use;bal+=amt+oa-use-cashOut;
+    const cz=VENUE==="zk"?[has?`${fmt(amt)}<small class="mut">（${n} 場）</small>`:"",oa?`${fmt(oa)}<small class="mut">（${on} 場）</small>`:""]:[oa?`${fmt(oa)}<small class="mut">（${on} 場）</small>`:"",has?`${fmt(amt)}<small class="mut">（${n} 場）</small>`:""];
+    return `<tr class="${x===todayISO()?"cur":""}"><td>${x.slice(5).replace("-","/")} ${wdOf(x)}</td><td>${cz[0]}</td><td>${cz[1]}</td><td>${amt+oa?fmt(amt+oa):""}</td><td>${use||cashOut?`<span style="color:var(--bad)">${fmt(use+cashOut)}</span>`:""}</td><td>${x<=todayISO()||has||oa?fmt(bal):""}</td><td class="act">${has?`<button class="btn sm" data-jpopen="${x}">開啟報表</button>`:(x<=todayISO()?`<span class="s-warn">未填報</span>`:"")}</td></tr>`}).join("");
+  const total=acc;const payAll=payT+opayT;const oAt=OTHJ.at?new Date(OTHJ.at):null;
+  const zkT=VENUE==="zk"?ownT:othT,zbT=VENUE==="zk"?othT:ownT;
+  $("jp-body").innerHTML=`<div class="lockbar" style="font-weight:400;margin-bottom:10px">大祕寶兩館共享：竹科＋竹北的提撥加在一起、發放也一起扣。${XV_VN[OV]}的數字是${XV_VN[OV]}最後一次存日報或開大祕寶頁時同步的${oAt?`（${oAt.getMonth()+1}/${oAt.getDate()} ${String(oAt.getHours()).padStart(2,"0")}:${String(oAt.getMinutes()).padStart(2,"0")}）`:"（還沒有資料）"}。</div>
     <div class="jp-edit">
       <label class="f"><span>檔期名稱</span><input class="in" data-jp="name" value="${esc(p.name)}"></label>
       <label class="f"><span>開始日期</span><input class="in" type="date" data-jp="start" value="${p.start}"></label>
@@ -3768,23 +3795,25 @@ function renderJP(){
     </div>
     <div class="kpis" style="margin-top:12px">
       <div class="kpi hl" style="grid-column:span 2"><div class="k">檔期累積提撥（代收）</div><div class="v">${fmt(total)}</div></div>
-      <div class="kpi"><div class="k">已發放</div><div class="v">${fmt(useT+payT)}</div></div>
-      <div class="kpi ${total-useT-payT<0?"bad":""}"><div class="k">尚未發放結餘</div><div class="v">${fmt(total-useT-payT)}</div></div>
+      <div class="kpi"><div class="k">竹科提撥／竹北提撥</div><div class="v" style="font-size:18px">${fmt(zkT)}／${fmt(zbT)}</div></div>
+      <div class="kpi"><div class="k">已發放（兩館）</div><div class="v">${fmt(useT+payAll)}</div></div>
+      <div class="kpi ${total-useT-payAll<0?"bad":""}"><div class="k">尚未發放結餘</div><div class="v">${fmt(total-useT-payAll)}</div></div>
       <div class="kpi"><div class="k">含大祕寶場次</div><div class="v">${sess}</div></div>
       <div class="kpi"><div class="k">每場提撥</div><div class="v">${fmt(cfg.jpPer)}</div></div>
       <div class="kpi"><div class="k">已填報天數</div><div class="v">${filled} / ${days.length}</div></div>
       <div class="kpi"><div class="k">剩餘天數</div><div class="v">${days.filter(x=>x>todayISO()).length}</div></div>
     </div>
-    <div class="tbl-wrap"><table class="hist" style="min-width:520px"><thead><tr><th>日期</th><th>含大祕寶場次</th><th>當日提撥</th><th>當日發放</th><th>結餘</th><th></th></tr></thead>
-      <tbody>${rows}</tbody><tfoot><tr><td>合計（${days.length} 天）</td><td>${sess}</td><td>${fmt(total-num(p.base))}</td><td>${fmt(useT+payT)}</td><td>${fmt(total-useT-payT)}</td><td></td></tr></tfoot></table></div>
+    <div class="tbl-wrap"><table class="hist" style="min-width:520px"><thead><tr><th>日期</th><th>竹科提撥</th><th>竹北提撥</th><th>當日提撥合計</th><th>當日發放</th><th>結餘</th><th></th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td>合計（${days.length} 天）</td><td>${fmt(zkT)}</td><td>${fmt(zbT)}</td><td>${fmt(total-num(p.base))}</td><td>${fmt(useT+payAll)}</td><td>${fmt(total-useT-payAll)}</td><td></td></tr></tfoot></table></div>
     <p class="note">大祕寶是賽事額外提撥的獎池，屬代收代付：每場提撥先代收，到抽獎日把獎池內的獎金全部發出，不計入營收與費用。發放後下一期從 0 開始累積。</p>
     <div class="jp-pay"><b style="flex-basis:100%">記錄抽獎發放</b>
       <label class="f"><span>日期</span><input class="in" type="date" id="jpp-date" value="${todayISO()<p.end?todayISO():p.end}"></label>
       <label class="f"><span>金額</span><input class="in n" id="jpp-amt" inputmode="numeric"></label>
-      <label class="f"><span>從哪裡付</span><select class="in" id="jpp-from"><option value="counter">場館現金</option><option value="vault">零用金庫</option><option value="bank">銀行存款</option></select></label>
+      <label class="f"><span>從哪裡付（${XV_VN[VENUE]}的錢）</span><select class="in" id="jpp-from"><option value="counter">場館現金</option><option value="vault">零用金庫</option><option value="bank">銀行存款</option></select></label>
       <label class="f" style="flex:1;min-width:200px"><span>說明</span><input class="in" id="jpp-note" placeholder="例如：第1期大祕寶活動，得主 小明"></label>
-      <button class="btn" type="button" id="jpp-all" data-bal="${Math.max(0,total-useT-payT)}">帶入全部結餘 ${fmt(Math.max(0,total-useT-payT))}</button>
+      <button class="btn" type="button" id="jpp-all" data-bal="${Math.max(0,total-useT-payAll)}">帶入全部結餘 ${fmt(Math.max(0,total-useT-payAll))}</button>
       <button class="btn primary" type="button" id="jpp-add">新增發放</button></div>
+    ${opays.length?`<p class="note" style="margin:10px 0 0">${XV_VN[OV]}記錄的發放：${opays.map(x=>`${x.date.slice(5).replace("-","/")} ${fmt(x.amt)}${x.note?"（"+esc(x.note)+"）":""}`).join("、")}（到${XV_VN[OV]}修改）</p>`:""}
     ${pays.length?`<div class="tbl-wrap" style="margin-top:10px"><table class="hist" style="min-width:520px"><thead><tr><th>日期</th><th>說明</th><th>從</th><th>金額</th><th></th></tr></thead><tbody>${pays.map(x=>`<tr><td>${x.date.slice(5).replace("-","/")}</td><td style="text-align:left">${esc(x.note||"")}</td><td>${{counter:"場館現金",vault:"零用金庫",bank:"銀行存款"}[x.from]||""}</td><td>${fmt(num(x.amt))}</td><td class="act">${x.hist?"":`<button type="button" class="icon-x" data-jppdel="${x.id}" aria-label="刪除">×</button>`}</td></tr>`).join("")}</tbody></table></div>`:""}`;
 }
 $("jp-period").addEventListener("change",e=>{jpSel=e.target.value;renderJP()});
@@ -5181,7 +5210,21 @@ const CODE={};COA.forEach(c=>c.items.forEach(([k,n])=>CODE[c.name+"|"+n]=k));
 /* 2026-12-14 科目顯示名稱：6110「正職薪資」改顯示「常態人事薪資」（正職＋PT 的常態薪資都記這裡）。資料裡的科目名稱不變，舊資料、月結歷史、調整紀錄都不用搬 */
 const L2N={"正職薪資":"常態人事薪資"};const l2n=i=>L2N[i]||i;
 const items=sec=>SEC[sec].items.map(x=>x[1]);
-const FUNDS={counter:"場館現金",vault:"零用金庫",bank:"凱基銀行",nog:"NO哥代管"};   // 2026-12-10 銀行存款改名凱基銀行（唯一銀行帳戶，key 不變）；新增 NO哥保管
+const FUNDS={counter:"場館現金",vault:"零用金庫",bank:"凱基銀行",nog:"NO哥代管"};
+/* 2026-12-15 資金名稱各館自己設定（cfg.fundNames＝{bank,who}，竹北存在 vcfg）。程式與資料仍用 bank／nog，畫面上的「凱基銀行」「NO哥」由 fnApply() 換成該館的名稱 */
+function FN(){const f=cfg.fundNames||{};return {bank:f.bank||(VENUE==="zb"?"銀行帳戶":"凱基銀行"),who:f.who||(VENUE==="zb"?"代管人":"NO哥")}}
+let FN_MO=null;const FN_ORIG=new Map();
+function fnApply(){const f=FN();FUNDS.bank=f.bank;FUNDS.nog=f.who+"代管";const on=f.bank!=="凱基銀行"||f.who!=="NO哥";
+  const fix=t=>t.replace(/凱基銀行/g,f.bank).replace(/存凱基/g,"存"+f.bank).replace(/凱基/g,f.bank).replace(/NO哥/g,f.who);
+  FN_ORIG.forEach((v,n)=>{if(!n.isConnected){FN_ORIG.delete(n);return}const t=on?fix(v):v;if(n.nodeValue!==t)n.nodeValue=t});   // 名稱改了：從原文重新換
+  const swap=n=>{FN_ORIG.set(n,n.nodeValue);n.nodeValue=fix(n.nodeValue)};
+  const walk=root=>{if(!on||!root)return;if(root.nodeType===3){if(/凱基|NO哥/.test(root.nodeValue))swap(root);return}
+    if(root.nodeType!==1||root.tagName==="SCRIPT"||root.tagName==="STYLE"||root.tagName==="TEXTAREA")return;
+    ["placeholder","title","aria-label"].forEach(a=>{const v=root.getAttribute&&root.getAttribute(a);if(v&&/凱基|NO哥/.test(v))root.setAttribute(a,fix(v))});
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(/凱基|NO哥/.test(n.nodeValue)&&!(n.parentNode&&/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.tagName)))swap(n)}};
+  walk(document.body);
+  if(on&&!FN_MO){FN_MO=new MutationObserver(ms=>{ms.forEach(m=>{if(m.type==="characterData")walk(m.target);else m.addedNodes.forEach(walk)})});FN_MO.observe(document.body,{childList:true,subtree:true,characterData:true})}}
+setTimeout(fnApply,0);   // 2026-12-10 銀行存款改名凱基銀行（唯一銀行帳戶，key 不變）；新增 NO哥保管
 const PARTIES={owner:"業主／總會",jp:"大祕寶得主"};
 const PAYFUND={"現金":"counter","零用金":"vault","轉帳":"bank","信用卡":"bank","NO哥保管":"nog","其他":"counter"};   // 「總會代付」不動用任何帳戶，改記欠總會（見總會往來帳）
 const DEF_TH={marginFloor:55,marginSwing:10,dropPct:10,spikePct:30,spikeMin:5000,cashTol:0,recvDays:60};
