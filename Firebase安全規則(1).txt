@@ -1,0 +1,78 @@
+rules_version = '2';
+
+// 竹科華人營運管理系統｜Firestore 安全規則（2026-12-15 版）
+// 使用方式：Firebase 主控台 → Firestore Database → 規則 → 全部取代成這份 → 發布
+// 這一版的變更：
+//   1. shared（兩館共用）集合不限制文件名稱：cfg、sched:*、proj、xv（館際代墊）、jpd:zk／jpd:zb（大祕寶兩館共享）都可以讀寫
+//   2. 正式 workspace（ctp-hsinchu）與測試 workspace（ctp-hsinchu-test）用同一套規則
+//   3. 兩館合併檢視：同時有竹科＋竹北＋財務權限的人可以讀另一館的資料（照原本的權限，不用另外開）
+//
+// 權限來源：workspaces/{ws} 文件的 owner、members、acl
+//   acl[email] = {name, zk, zb, fin, cashV, cashE}
+//   members 裡有、acl 沒設定的舊成員 = 竹科＋財務報表（和系統裡 permOf() 一致）
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function em() { return request.auth.token.email.lower(); }
+    // 系統擁有者帳號（和 index.html 的 OWNER 相同），只有這個帳號能建立新的 workspace
+    function sysOwner() { return signedIn() && em() == 'samandy910@gmail.com'; }
+
+    match /workspaces/{ws} {
+      function wsDoc() { return get(/databases/$(database)/documents/workspaces/$(ws)).data; }
+      function wsExists() { return exists(/databases/$(database)/documents/workspaces/$(ws)); }
+      function isOwner() { return signedIn() && wsExists() && wsDoc().owner == em(); }
+      function isMember() { return signedIn() && wsExists() && (isOwner() || em() in wsDoc().get('members', [])); }
+      function aclOf() { return wsDoc().get('acl', {}).get(em(), null); }
+      // f：'zk' 竹科、'zb' 竹北、'fin' 財務報表、'cashV' 現金帳觀看、'cashE' 現金帳輸入
+      function can(f) {
+        return isOwner() || (isMember() && (
+          aclOf() == null ? (f == 'zk' || f == 'fin') : aclOf().get(f, false) == true
+        ));
+      }
+      function anyVenue() { return can('zk') || can('zb'); }
+
+      // workspace 文件（成員名單與權限）
+      allow read: if signedIn() && (resource == null || isMember());
+      allow create: if sysOwner() && request.resource.data.owner == em();
+      allow update, delete: if isOwner();
+
+      // 竹科日報、零用金、掛帳…（原本的集合）
+      match /kv/{key} {
+        allow read, write: if can('zk');
+      }
+      // 竹北日報、零用金、掛帳…
+      match /zb/{key} {
+        allow read, write: if can('zb');
+      }
+      // 財務（交易資料、月結、總會往來…）
+      match /fin/{key} {
+        allow read, write: if can('zk') && can('fin');
+      }
+      match /zbfin/{key} {
+        allow read, write: if can('zb') && can('fin');
+      }
+      // 現金流水帳：看＝現金帳觀看或輸入；寫＝現金帳輸入
+      match /cash/{key} {
+        allow read: if can('zk') && (can('cashV') || can('cashE'));
+        allow write: if can('zk') && can('cashE');
+      }
+      match /zbcash/{key} {
+        allow read: if can('zb') && (can('cashV') || can('cashE'));
+        allow write: if can('zb') && can('cashE');
+      }
+      // 兩館共用：cfg、班表 sched:*、活動專案 proj、館際代墊 xv、大祕寶共享 jpd:zk／jpd:zb（不限文件名稱）
+      match /shared/{key} {
+        allow read, write: if anyVenue();
+      }
+      // 財務／現金帳密碼（只存雜湊）：本人與管理者可讀；本人（需現金帳輸入權限）可寫；管理者可刪（重設）
+      match /pw/{email} {
+        allow read: if signedIn() && (email == em() || isOwner());
+        allow list: if isOwner();
+        allow create, update: if signedIn() && email == em() && can('cashE');
+        allow delete: if isOwner() || (signedIn() && email == em());
+      }
+    }
+  }
+}
