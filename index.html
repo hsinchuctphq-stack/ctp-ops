@@ -3154,7 +3154,10 @@ const SHS=["早","跨","晚"];
 function normPerson(p){if(!p.id)p.id=String(p.name||"").trim()?"p:"+String(p.name).trim():uid();if(!KINDS.includes(p.kind))p.kind="正職";if(!p.branch)p.branch=cfg.homeBranch||(cfg.branches||[])[0]||"竹科旗艦館";
   if(!Array.isArray(p.shifts))p.shifts=[];["role","contact","note","hours"].forEach(k=>{if(p[k]==null)p[k]=""});if(p.rate==null)p.rate="";if(p.travel==null)p.travel="";if(p.active==null)p.active=true;
   if(p.code==null)p.code="";if(p.pay==null)p.pay="";if(p.rank==null)p.rank="";/* rank：第一個職位（相容上一版）；ranks：可兼任的職位清單（零用金授權預算） *//* pay：""＝依身分預設（正職→月薪，其他→領現） */return p}
-function staffNames(){return cfg.people.filter(p=>p.active!==false&&p.kind!=="外部支援").map(p=>p.name)}   // 店內人員選單不含外部支援
+/* 2026-12-15 各館的人員選單：p.vz＝["zk","zb"] 出現在哪一館的值班／請款人等選單；沒設定時依館別（館別含「竹北」＝竹北，其他＝竹科） */
+const pVz=p=>Array.isArray(p.vz)?p.vz:(/竹北/.test(p.branch||"")?["zb"]:["zk"]);
+const inVenue=p=>pVz(p).includes(VENUE);
+function staffNames(){return cfg.people.filter(p=>p.active!==false&&p.kind!=="外部支援"&&inVenue(p)).map(p=>p.name)}   // 店內人員選單不含外部支援
 function addPerson(name,role,extra){
   name=String(name||"").trim();if(!name)return false;
   const ex=cfg.people.find(p=>p.name===name);
@@ -3162,7 +3165,7 @@ function addPerson(name,role,extra){
   saveCfg();return true;
 }
 function personSel(path,val,ph,attr="data-k",o={}){
-  const names=o.vault?cfg.people.filter(p=>p.active!==false&&p.kind!=="外部支援"&&!p.vaultHide).map(p=>p.name):staffNames();const v=val||"";   // vault：零用金庫選單不列出 vaultHide 的人
+  const names=o.vault?cfg.people.filter(p=>p.active!==false&&p.kind!=="外部支援"&&!p.vaultHide&&inVenue(p)).map(p=>p.name):staffNames();const v=val||"";   // vault：零用金庫選單不列出 vaultHide 的人
   const opts=[...names];if(v&&!opts.includes(v))opts.unshift(v);
   return `<select class="in" ${attr}="${path}" data-person="1"><option value="">${ph||"選擇人員"}</option>${opts.map(n=>`<option${n===v?" selected":""}>${esc(n)}</option>`).join("")}<option value="__new">＋ 新增人員…</option>${o.vault&&!o.noManage?`<option value="__manage">⚙ 整理名單…</option>`:""}</select>`;
 }
@@ -3180,13 +3183,13 @@ function renderPeople(){
   L.sort((a,b)=>(a.p.active===false)-(b.p.active===false)||ord(a.p)-ord(b.p)||a.i-b.i);
   $("p-count").textContent=`顯示 ${L.length} 位／共 ${cfg.people.length} 位`;
   const sel=(i,f,list,v)=>`<select class="in" data-pi="${i}" data-pf="${f}" style="width:auto">${list.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("")}${v&&!list.includes(v)?`<option selected>${esc(v)}</option>`:""}</select>`;
-  $("p-table").innerHTML=`<thead><tr><th>姓名</th><th>員工代號</th><th>職稱</th><th>職位</th><th>身分</th><th>薪資方式</th><th>館別</th><th>時薪</th><th>車馬費</th><th>平常時段（依班表推測）</th><th>聯絡方式</th><th>備註</th><th>支援預約</th><th>在職</th><th></th></tr></thead><tbody>`+
+  $("p-table").innerHTML=`<thead><tr><th>姓名</th><th>員工代號</th><th>職稱</th><th>職位</th><th>身分</th><th>薪資方式</th><th>館別</th><th title="勾選的館，值班人員、請款人等選單才會出現這個人">出現在選單</th><th>時薪</th><th>車馬費</th><th>平常時段（依班表推測）</th><th>聯絡方式</th><th>備註</th><th>支援預約</th><th>在職</th><th></th></tr></thead><tbody>`+
     (L.map(({p,i})=>`<tr class="${p.active===false?"off":""}">
       <td><input class="in" data-pi="${i}" data-pf="name" value="${esc(p.name)}" style="width:96px"></td>
       <td><input class="in" data-pi="${i}" data-pf="code" value="${esc(p.code||"")}" placeholder="代號" style="width:64px"></td>
       <td><input class="in" data-pi="${i}" data-pf="role" value="${esc(p.role)}" placeholder="職稱" style="width:80px"></td>
       <td>${rankPick(p,"data-prk")}</td>
-      <td>${sel(i,"kind",KINDS,p.kind)}</td><td><select class="in" data-pi="${i}" data-pf="pay" style="width:auto" title="月薪：有打卡、薪資由原屬館發；領現：無打卡、在哪館領現金就算哪館付">${["","月薪","領現"].map(x=>`<option value="${x}"${(p.pay||"")===x?" selected":""}>${x||`預設（${payType(Object.assign({},p,{pay:""}))}）`}</option>`).join("")}</select></td><td>${sel(i,"branch",cfg.branches,p.branch)}</td>
+      <td>${sel(i,"kind",KINDS,p.kind)}</td><td><select class="in" data-pi="${i}" data-pf="pay" style="width:auto" title="月薪：有打卡、薪資由原屬館發；領現：無打卡、在哪館領現金就算哪館付">${["","月薪","領現"].map(x=>`<option value="${x}"${(p.pay||"")===x?" selected":""}>${x||`預設（${payType(Object.assign({},p,{pay:""}))}）`}</option>`).join("")}</select></td><td>${sel(i,"branch",cfg.branches,p.branch)}</td><td style="white-space:nowrap;font-size:13px">${[["zk","竹科"],["zb","竹北"]].map(([v,n])=>`<label style="margin-right:6px"><input type="checkbox" data-pi="${i}" data-pf="vz" data-vz="${v}"${pVz(p).includes(v)?" checked":""}> ${n}</label>`).join("")}</td>
       <td><input class="in n" data-pi="${i}" data-pf="rate" value="${esc(show(p.rate))}" inputmode="numeric"></td>
       <td><input class="in n" data-pi="${i}" data-pf="travel" value="${esc(show(p.travel))}" inputmode="numeric"></td>
       <td style="font-size:12.5px;color:var(--ink-2);white-space:nowrap">${(()=>{const f=inferShift(p.name,todayISO())||inferShift(p.name,nextYM(todayISO().slice(0,7))+"-01");return f?esc(f.label):"<span style='color:var(--muted)'>—</span>"})()}</td>
@@ -3196,7 +3199,7 @@ function renderPeople(){
         const rl=[...new Set(B.map(bkRule))];return `<b>${B.length} 天</b>：${B.map(b=>`${+b.date.slice(5,7)}/${+b.date.slice(8)}${b.start?" "+b.start:""}`).join("、")}${rl.length===1&&rl[0]?`<div style="color:var(--muted)">${esc(rl[0])}${B.some(b=>b.pkg)?"・住宿＋車馬另計":""}</div>`:""}`})()}</td>
       <td><input type="checkbox" data-pi="${i}" data-pf="active"${p.active!==false?" checked":""} aria-label="在職"></td>
       <td><button type="button" class="icon-x" data-pdel="${i}" aria-label="刪除">×</button></td></tr>`).join("")
-     ||`<tr><td colspan="16" style="text-align:center;color:var(--muted);padding:24px">${cfg.people.length?"沒有符合條件的人員":"還沒有人員，從上面新增第一位。"}</td></tr>`)+`</tbody>`;
+     ||`<tr><td colspan="17" style="text-align:center;color:var(--muted);padding:24px">${cfg.people.length?"沒有符合條件的人員":"還沒有人員，從上面新增第一位。"}</td></tr>`)+`</tbody>`;
 }
 $("p-form").addEventListener("submit",e=>{e.preventDefault();
   const n=$("p-name").value.trim();if(!n)return;
@@ -3207,6 +3210,7 @@ $("p-form").addEventListener("submit",e=>{e.preventDefault();
 ["p-fbranch","p-fkind","p-off"].forEach(id=>$(id).addEventListener("change",renderPeople));$("p-q").addEventListener("input",renderPeople);
 $("p-table").addEventListener("change",e=>{const i=e.target.dataset.pi;if(i==null)return;const p=cfg.people[+i];if(!p)return;const f=e.target.dataset.pf;
   if(f==="active")p.active=e.target.checked;
+  else if(f==="vz"){const set=new Set(pVz(p));e.target.checked?set.add(e.target.dataset.vz):set.delete(e.target.dataset.vz);p.vz=["zk","zb"].filter(x=>set.has(x))}
   else if(f==="rate"||f==="travel")p[f]=e.target.value.trim()===""?"":num(e.target.value);
   else{const v=e.target.value.trim();
     if(f==="name"){if(!v||cfg.people.some((x,j)=>j!==+i&&x.name===v)){toast(v?`「${v}」已在名單中`:"姓名不能空白");e.target.value=p.name;return}
