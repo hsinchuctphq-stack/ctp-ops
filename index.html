@@ -893,6 +893,7 @@ body.s-dragmode,body.s-dragmode *{cursor:grabbing!important;user-select:none!imp
       <button class="tab" role="tab" data-view="mem" aria-selected="false">新會員</button>
       <button class="tab" role="tab" data-view="jp" aria-selected="false">大祕寶</button>
       <button class="tab" role="tab" data-view="proj" aria-selected="false">活動專案</button>
+      <button class="tab" role="tab" data-view="wel" aria-selected="false">福利社</button>
       <button class="tab" role="tab" data-view="people" aria-selected="false">員工名冊</button>
       <button class="tab" role="tab" data-view="supay" aria-selected="false">支援明細</button>
       <button class="tab" role="tab" data-view="play" aria-selected="false">貼咖統整</button>
@@ -1499,6 +1500,15 @@ body.s-dragmode,body.s-dragmode *{cursor:grabbing!important;user-select:none!imp
     <div class="panel" id="xv-panel"><div id="xv-body"></div></div>
   </section>
 
+  <!-- ================= 福利社（2026-12-18，竹北館獨立金流與預算） ================= -->
+  <section id="view-wel" class="fin" hidden>
+    <div class="filters">
+      <div style="flex-basis:100%"><h1 class="period-title">福利社 <small>竹北館飲料福利社自己的現金、收支與預算，不進本館日報、零用金庫和損益表</small></h1></div>
+      <label class="f"><span>月份</span><select class="in" id="wel-month"></select></label>
+    </div>
+    <div id="wel-body"></div>
+  </section>
+
   <section id="view-cfs" class="fin" hidden>
     <div class="filters">
       <div style="flex-basis:100%"><h1 class="period-title">現金流量表 <small>直接法：營業、投資、籌資三大活動</small></h1></div>
@@ -1810,7 +1820,7 @@ const XV_L1={"正職薪資":"固定營業費用","PT 薪資":"固定營業費用
 const PERM_NONE={zk:false,zb:false,fin:false,cashV:false,cashE:false,owner:false,name:""};
 let PERM=(()=>{try{const p=JSON.parse(LS.getItem(KP+"perm")||"null");if(p)return Object.assign({},PERM_NONE,p)}catch(e){}return Object.assign({},PERM_NONE,{zk:true})})();
 const FINV=["fin","ops","mpl","year","bs","tx","events","month","yrep"];   // 2026-12-12 活動專案移到櫃台作業，不需財務權限、不用密碼   // 需要「財務報表」權限的頁面（財務管理選單，現金流量表另計）
-const viewOK=v=>FINV.includes(v)?!!PERM.fin:v==="cfs"||v==="funds"||v==="xv"||v==="audit"?!!(PERM.fin||PERM.cashV||PERM.cashE):true;
+const viewOK=v=>v==="wel"?VENUE==="zb":FINV.includes(v)?!!PERM.fin:v==="cfs"||v==="funds"||v==="xv"||v==="audit"?!!(PERM.fin||PERM.cashV||PERM.cashE):true;
 
 /* ================= 儲存 ================= */
 let DATAV=0;   // 資料版本：每次存檔或收到雲端修改就 +1，彙整快取（財務、支援人員名單）依此判斷是否要重算
@@ -1823,7 +1833,7 @@ const store={
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 /* 2026-12-14 異動紀錄：本機存檔時比對前後差異，記下 誰、何時、新增／修改／刪除 了什麼（雲端同步拉回來的別人改動不記，由改的人那台記）。
    每月一個 key「audit:YYYY-MM」（各館自己的資料範圍）；自動同步產生的變更標「自動」；日報只記今天、昨天以外的舊日報被修改。 */
-const AUD_KEYS={vault:"零用金庫",cash:"現金流水帳","fin:tx":"交易資料",xv:"館際代墊",authreq:"請款申請",nogl:"NO哥代管帳","fin:hq":"總會往來帳","fin:xfer":"資金移轉","fin:close":"月結",credit:"掛帳","fin:open":"期初餘額"};
+const AUD_KEYS={wel:"福利社",welcfg:"福利社設定",vault:"零用金庫",cash:"現金流水帳","fin:tx":"交易資料",xv:"館際代墊",authreq:"請款申請",nogl:"NO哥代管帳","fin:hq":"總會往來帳","fin:xfer":"資金移轉","fin:close":"月結",credit:"掛帳","fin:open":"期初餘額"};
 let AUD_SRC="",AUD_NOTE="";
 const AUD_F={date:"日期",amt:"金額",cat:"類別",desc:"說明",item:"項目",req:"請款人",l1:"大類",l2:"科目",period:"歸屬月份",perM:"歸屬月份",salM:"薪資月份",pay:"付款方式",paydate:"付款日",status:"狀態",approver:"審核人",note:"備註",kind:"類型",from:"從",to:"到",dest:"去向",locked:"月結",who:"人",party:"對象"};
 function audWho(){try{return (typeof cfName==="function"&&CLOUD.user)?cfName():"（未登入）"}catch(e){return "（未登入）"}}
@@ -2484,7 +2494,7 @@ setv.addEventListener("click",e=>{
 $("ref-reset").addEventListener("click",()=>{cfg.tlt=clone(DEF_TLT);cfg.mttList=clone(DEF_MTT);cfg.names=DEF_NAMES.slice();saveCfg();renderSettings();toast("對照表已還原預設")});
 $("bk-export").addEventListener("click",()=>{
   flush();const days={};store.days().forEach(x=>days[x]=store.get("day:"+x));
-  download(`營運管理系統備份_${VENUES[VENUE]}_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,venue:VENUE,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,cash:CASH,cashchk:CHK,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST,hq:HQ,recon:RCN,nogl:NOGL}}),"application/json");
+  download(`營運管理系統備份_${VENUES[VENUE]}_${todayISO().replace(/-/g,"")}.json`,JSON.stringify({app:"ctp-hsinchu-daily",ver:4,venue:VENUE,exportedAt:new Date().toISOString(),cfg,days,vault,credit,proj:PJ,supx:SUPX,supbk:SUPBK,authreq:AREQ,cash:CASH,cashchk:CHK,wel:store.get("wel")||[],welcfg:store.get("welcfg")||null,sched:Object.fromEntries(localKeys().filter(k=>k.startsWith("sched:")).map(k=>[k.slice(6),store.get(k)])),fin:{tx:TXm,ev:EVm,ovr:OVR,evmeta:EVMETA,xfer:XF,recv:RCV,close:CLOSE,open:OPEN,hist:HIST,hq:HQ,recon:RCN,nogl:NOGL}}),"application/json");
   toast("備份已下載");
 });
 $("bk-file").addEventListener("change",e=>{
@@ -2501,6 +2511,7 @@ $("bk-file").addEventListener("change",e=>{
       if(Array.isArray(j.authreq)){AREQ=j.authreq;saveAREQ()}
       if(Array.isArray(j.cash)){CASH=j.cash;saveCASH()}
       if(j.cashchk&&typeof j.cashchk==="object"){CHK=j.cashchk;saveCHK()}
+      if(Array.isArray(j.wel))store.set("wel",j.wel);if(j.welcfg&&typeof j.welcfg==="object")store.set("welcfg",j.welcfg);
       if(j.sched)Object.entries(j.sched).forEach(([m,v])=>{if(v&&v.people)store.set("sched:"+m,v)});
       if(j.fin){TXm=j.fin.tx||[];EVm=j.fin.ev||[];OVR=j.fin.ovr||{};EVMETA=j.fin.evmeta||{};XF=j.fin.xfer||[];RCV=j.fin.recv||[];CLOSE=j.fin.close||{};OPEN=j.fin.open||null;if(j.fin.hq){HQ=j.fin.hq;saveHQ()}if(j.fin.recon){RCN=j.fin.recon;saveRCN()}if(j.fin.nogl){NOGL=j.fin.nogl;saveNOGL()}HIST=j.fin.hist||{months:{}};saveTXm();saveEVm();saveOVR();saveEVMETA();saveXF();saveRCV();saveCLOSE();saveOPEN();saveHIST()}
       D=loadDay(D.date);renderSettings();toast(`已還原 ${n} 天報表`)}
@@ -6618,6 +6629,132 @@ $("demo-load").addEventListener("click",()=>{
 $("demo-clear").addEventListener("click",()=>{const n=TXm.filter(t=>t.source==="demo").length;TXm=TXm.filter(t=>t.source!=="demo");saveTXm();toast(`已清除 ${n} 筆範例交易`);renderFinSettings()});
 document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g)showView(g.dataset.go)});
 
+/* ================= 福利社（2026-12-18，竹北館獨立金流與預算） =================
+   竹北館的飲料福利社有自己的現金與預算，不進本館日報、零用金庫、損益表。只在竹北館顯示（viewOK），有竹北權限的人都能登記。
+   store "wel"（竹北資料範圍 zb~wel，雲端 zb 集合）：[{id,date,kind:"in"|"out",cat,item,amt,pay:"現金"|"轉帳"|"館方代付",who,note,by,at,chk?}]
+   store "welcfg"：{open:{date,amt}, inCats:[], outCats:[], bud:{"YYYY-MM":{類別:金額}}}
+   - 館方撥補／繳回館方＝福利社和館方之間的資金往來，只影響福利社現金，不算銷售收入、不算支出、不佔預算
+   - 現金盤差＝點帳時實點和帳上的差額，自動記一筆讓帳上＝實點
+   - 預算：每月各支出類別一個金額；該月沒設定時沿用最近一個有設定的月份，改了才另存該月 */
+const WEL_IN0=["飲料銷售","零食／泡麵銷售","館方撥補","其他收入"],WEL_OUT0=["飲料進貨","零食／泡麵進貨","杯子／冰塊等耗材","設備與維修","繳回館方","其他支出"];
+const WEL_XFER=["館方撥補","繳回館方"],WEL_DIFF="現金盤差",WEL_PAY=["現金","轉帳","館方代付"];
+let WELK="in",WELM="",WELF={};
+const welList=()=>store.get("wel")||[];
+const welCfg=()=>Object.assign({open:null,inCats:WEL_IN0.slice(),outCats:WEL_OUT0.slice(),bud:{}},store.get("welcfg")||{});
+const saveWel=L=>store.set("wel",L),saveWelCfg=c=>store.set("welcfg",c);
+const welBudCats=c=>c.outCats.filter(x=>!WEL_XFER.includes(x));
+function welBud(c,m){const B=c.bud||{};if(B[m])return {b:B[m],from:m};const ks=Object.keys(B).filter(k=>k<m).sort();const k=ks[ks.length-1];return k?{b:B[k],from:k}:{b:{},from:""}}
+function welCash(L,c,upTo){const o=c.open;if(!o)return null;let bal=num(o.amt);L.forEach(x=>{if(x.pay!=="現金"||x.date<o.date||(upTo&&x.date>upTo))return;bal+=x.kind==="in"?num(x.amt):-num(x.amt)});return bal}
+function welMonth(L,m){const R=L.filter(x=>(x.date||"").slice(0,7)===m);const s={sales:0,otherIn:0,xin:0,out:0,xout:0,diff:0,byIn:{},byOut:{}};
+  R.forEach(x=>{const a=num(x.amt);if(x.cat===WEL_DIFF){s.diff+=x.kind==="in"?a:-a;return}
+    if(x.kind==="in"){if(WEL_XFER.includes(x.cat))s.xin+=a;else{if(/銷售/.test(x.cat))s.sales+=a;else s.otherIn+=a;s.byIn[x.cat]=(s.byIn[x.cat]||0)+a}}
+    else{if(WEL_XFER.includes(x.cat))s.xout+=a;else{s.out+=a;s.byOut[x.cat]=(s.byOut[x.cat]||0)+a}}});
+  s.net=s.sales+s.otherIn-s.out;s.rows=R;return s}
+const welPeople=()=>{try{return (cfg.people||[]).filter(p=>p.active!==false&&inVenue(p)).map(p=>p.name)}catch(e){return []}};
+function welMonthOpts(L,cur){const s=new Set(L.map(x=>(x.date||"").slice(0,7)).filter(Boolean));s.add(todayISO().slice(0,7));s.add(cur);return [...s].sort().reverse().map(m=>`<option value="${m}"${m===cur?" selected":""}>${m.slice(0,4)} 年 ${+m.slice(5)} 月</option>`).join("")}
+
+function renderWel(){const box=$("wel-body");if(!box)return;
+  const L=welList().slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.at||0)-(b.at||0)),c=welCfg(),m=WELM||(WELM=todayISO().slice(0,7));
+  const S=welMonth(L,m),cash=welCash(L,c),{b:bud,from:bfrom}=welBud(c,m),bcats=welBudCats(c);
+  const budT=bcats.reduce((a,k)=>a+num(bud[k]),0),usePct=budT?S.out/budT*100:0;
+  const cats=WELK==="in"?c.inCats:c.outCats,F=WELF;if(!cats.includes(F.cat))F.cat=cats[0];
+  const ppl=welPeople();
+  /* 期初未設定 */
+  const openBox=!c.open?`<div class="lockbar" style="background:#fff7ed;border-color:#fed7aa;color:#9a3412;margin-bottom:12px">還沒設定福利社的期初現金。請先點一次福利社現金盒的錢，填在下面「現金點帳」的期初欄位，之後帳上現金才算得出來。</div>`:"";
+  const kpis=`<div class="kpis" style="margin:0 0 14px">
+    <div class="kpi hl"><div class="k">福利社現金（帳上）</div><div class="v">${cash==null?"—":fmt(cash)}</div><div class="ks">${c.open?`期初 ${c.open.date.replace(/-/g,"/")} ${fmt(c.open.amt)} 起算，只算付現`:"未設定期初"}</div></div>
+    <div class="kpi"><div class="k">${+m.slice(5)} 月銷售收入</div><div class="v">${fmt(S.sales)}</div><div class="ks">${S.otherIn?`另有其他收入 ${fmt(S.otherIn)}`:"&nbsp;"}</div></div>
+    <div class="kpi"><div class="k">${+m.slice(5)} 月支出</div><div class="v">${fmt(S.out)}</div><div class="ks">${budT?`預算 ${fmt(budT)}・已用 ${Math.round(usePct)}%`:"未設定預算"}</div></div>
+    <div class="kpi ${S.net>=0?"good":"bad"}"><div class="k">${+m.slice(5)} 月淨額</div><div class="v">${fmt(S.net)}</div><div class="ks">收入 − 支出${S.diff?`・盤差 ${S.diff>0?"+":""}${fmt(S.diff)}`:""}</div></div>
+    <div class="kpi"><div class="k">${+m.slice(5)} 月和館方往來</div><div class="v" style="font-size:16px">撥入 ${fmt(S.xin)}／繳回 ${fmt(S.xout)}</div><div class="ks">不算收入、支出</div></div></div>`;
+  const form=`<div class="panel"><div class="ph"><h2>登記收支</h2><span class="sub">賣出、進貨、館方撥補都在這裡記；付款方式選「現金」才會影響福利社現金盒</span></div>
+    <div class="seg seg3" style="margin:0 0 10px;max-width:240px"><button type="button" data-welk="in" class="${WELK==="in"?"on o":""}">收入</button><button type="button" data-welk="out" class="${WELK==="out"?"on o":""}">支出</button></div>
+    <div class="v-form">
+      <label class="f" style="width:140px"><span>日期</span><input class="in" type="date" id="wel-date" value="${esc(F.date||todayISO())}"></label>
+      <label class="f" style="width:170px"><span>類別</span><select class="in" id="wel-cat">${cats.map(k=>`<option${k===F.cat?" selected":""}>${esc(k)}</option>`).join("")}</select></label>
+      <label class="f grow" style="min-width:160px"><span>項目</span><input class="in" id="wel-item" value="${esc(F.item||"")}" placeholder="${WELK==="in"?"例如：今日飲料收入、紅牛 x12":"例如：好市多 可樂 2 箱"}"></label>
+      <label class="f" style="width:120px"><span>金額</span><input class="in n" id="wel-amt" inputmode="numeric" value="${esc(F.amt||"")}"></label>
+      <label class="f" style="width:120px"><span>付款方式</span><select class="in" id="wel-pay">${WEL_PAY.map(k=>`<option${k===(F.pay||"現金")?" selected":""}>${k}</option>`).join("")}</select></label>
+      <label class="f" style="width:120px"><span>經手人</span><input class="in" id="wel-who" list="wel-ppl" value="${esc(F.who||"")}"></label>
+      <label class="f grow" style="min-width:140px"><span>備註</span><input class="in" id="wel-note" value="${esc(F.note||"")}"></label>
+      <button class="btn primary" type="button" id="wel-add">新增</button></div>
+    <datalist id="wel-ppl">${ppl.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div>`;
+  /* 預算 */
+  const brows=bcats.map(k=>{const b=num(bud[k]),u=S.byOut[k]||0,p=b?u/b*100:0,rem=b-u;
+    return `<tr><td style="text-align:left">${esc(k)}</td><td class="r"><input class="in n" data-welbud="${esc(k)}" value="${b||""}" placeholder="0" style="width:100px;text-align:right"></td><td class="r">${fmt(u)}</td>
+      <td class="r ${b&&rem<0?"bad":""}">${b?fmt(rem):"—"}</td><td style="min-width:140px">${b?`<div class="bar-cell"><span class="bar" style="width:${Math.min(100,p)}%;${p>100?"background:var(--bad-bg);border-left-color:var(--bad)":""}"></span><b>${Math.round(p)}%</b></div>`:'<span class="mut" style="font-size:12px">未設預算</span>'}</td></tr>`}).join("");
+  const others=Object.keys(S.byOut).filter(k=>!bcats.includes(k));   // 類別被移除但本月有紀錄
+  const budPanel=`<div class="panel"><div class="ph"><h2>${+m.slice(5)} 月預算</h2><span class="sub">${bfrom&&bfrom!==m?`沿用 ${bfrom.slice(0,4)}/${+bfrom.slice(5)} 月的預算，修改後另存為本月`:bfrom?"本月自己的預算":"填入金額後自動儲存，下個月會沿用"}</span></div>
+    <div class="tbl-wrap"><table class="hist" style="min-width:560px"><thead><tr><th style="text-align:left">支出類別</th><th class="r">預算</th><th class="r">已支出</th><th class="r">剩餘</th><th>使用率</th></tr></thead><tbody>${brows}
+    ${others.map(k=>`<tr><td style="text-align:left">${esc(k)} <span class="mut" style="font-size:11px">（已移除的類別）</span></td><td class="r mut">—</td><td class="r">${fmt(S.byOut[k])}</td><td></td><td></td></tr>`).join("")}
+    <tr style="font-weight:700;border-top:2px solid var(--line)"><td style="text-align:left">合計</td><td class="r">${fmt(budT)}</td><td class="r">${fmt(S.out)}</td><td class="r ${budT&&budT-S.out<0?"bad":""}">${budT?fmt(budT-S.out):"—"}</td><td>${budT?`${Math.round(usePct)}%`:""}</td></tr></tbody></table></div>
+    <p class="note">館方撥補、繳回館方是福利社和館方之間的資金往來，不算支出、不佔預算。</p></div>`;
+  /* 點帳 */
+  const chks=L.filter(x=>x.chk).slice(-5).reverse();
+  const chkPanel=`<div class="panel"><div class="ph"><h2>現金點帳</h2><span class="sub">實際點福利社現金盒，和帳上比對；有差額會自動記一筆「現金盤差」</span></div>
+    ${c.open?`<div class="v-form">
+      <label class="f" style="width:140px"><span>點帳日期</span><input class="in" type="date" id="wel-cdate" value="${esc(F.cdate||todayISO())}"></label>
+      <div class="f" style="width:130px"><span>帳上現金</span><b style="font:700 18px var(--f-num);padding:6px 0" id="wel-cbook">${fmt(welCash(L,c,F.cdate||todayISO()))}</b></div>
+      <label class="f" style="width:130px"><span>實點金額</span><input class="in n" id="wel-ccnt" inputmode="numeric" value="${esc(F.ccnt||"")}"></label>
+      <label class="f" style="width:120px"><span>點帳人</span><input class="in" id="wel-cwho" list="wel-ppl" value="${esc(F.cwho||"")}"></label>
+      <button class="btn primary" type="button" id="wel-chk">完成點帳</button></div>
+      ${chks.length?`<div style="margin-top:10px;font-size:12.5px">${chks.map(x=>`<div class="mut">${x.date.replace(/-/g,"/")}　${esc(x.who||"")} 實點 ${fmt(x.chk.cnt)}，帳上 ${fmt(x.chk.book)}${x.chk.cnt===x.chk.book?'　<span class="ok">✓ 相符</span>':`，盤差 <b class="${x.chk.cnt>x.chk.book?"ok":"bad"}">${x.chk.cnt>x.chk.book?"+":"−"}${fmt(Math.abs(x.chk.cnt-x.chk.book))}</b>`}</div>`).join("")}</div>`:""}`:""}
+    <details style="margin-top:12px"${c.open?"":" open"}><summary style="cursor:pointer;font-size:13px">期初現金${c.open?`（目前：${c.open.date.replace(/-/g,"/")}　${fmt(c.open.amt)}）`:""}</summary>
+      <div class="v-form" style="margin-top:8px"><label class="f" style="width:140px"><span>期初日期</span><input class="in" type="date" id="wel-odate" value="${esc(c.open?c.open.date:todayISO())}"></label>
+      <label class="f" style="width:130px"><span>期初現金</span><input class="in n" id="wel-oamt" inputmode="numeric" value="${c.open?c.open.amt:""}"></label>
+      <button class="btn" type="button" id="wel-open">儲存期初</button></div>
+      <p class="note">從期初日期（含當天）開始的付現收支才會算進帳上現金。</p></details></div>`;
+  /* 流水帳 */
+  let run=c.open?num(c.open.amt):0;const runAt={};if(c.open)L.forEach(x=>{if(x.pay==="現金"&&x.date>=c.open.date){run+=x.kind==="in"?num(x.amt):-num(x.amt)}runAt[x.id]=x.date>=c.open.date?run:null});
+  const rows=S.rows.slice().reverse().map(x=>`<tr><td>${esc((x.date||"").slice(5).replace("-","/"))}</td><td><span class="tag ${x.cat===WEL_DIFF?"t-count":x.kind==="in"?"t-in":"t-out"}">${x.cat===WEL_DIFF?"盤差":x.kind==="in"?"收入":"支出"}</span></td>
+    <td style="text-align:left">${esc(x.cat)}</td><td style="text-align:left;font-family:var(--f-body)">${esc(x.item||"")}${x.note?`<div class="mut" style="font-size:12px">${esc(x.note)}</div>`:""}</td>
+    <td class="r ${x.kind==="in"?"ok":""}"><b>${x.kind==="in"?"":"−"}${fmt(x.amt)}</b></td><td style="font-size:12.5px">${esc(x.pay||"")}</td><td class="r">${x.pay==="現金"&&runAt[x.id]!=null?fmt(runAt[x.id]):'<span class="mut">—</span>'}</td>
+    <td style="font-size:12px;color:var(--muted)">${esc(x.who||x.by||"")}</td><td><button type="button" class="icon-x" data-weldel="${x.id}" aria-label="刪除">×</button></td></tr>`).join("");
+  const ledger=`<div class="panel"><div class="ph"><h2>${+m.slice(5)} 月流水帳</h2><span class="sub">${S.rows.length} 筆</span><span class="spacer" style="flex:1"></span><button class="btn sm" type="button" id="wel-csv">下載 CSV</button></div>
+    <div class="tbl-wrap"><table class="hist" style="min-width:860px"><thead><tr><th>日期</th><th>收支</th><th style="text-align:left">類別</th><th style="text-align:left">項目</th><th class="r">金額</th><th>付款</th><th class="r">現金餘額</th><th>經手人</th><th></th></tr></thead>
+    <tbody>${rows||`<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:16px">這個月還沒有紀錄</td></tr>`}</tbody></table></div></div>`;
+  /* 近 6 個月 */
+  const ms=[];{let y=+m.slice(0,4),mm=+m.slice(5);for(let i=0;i<6;i++){ms.unshift(`${y}-${String(mm).padStart(2,"0")}`);if(--mm<1){mm=12;y--}}}
+  const trend=`<div class="panel"><div class="ph"><h2>近 6 個月</h2><span class="sub">收入、支出、淨額和預算達成</span></div><div class="tbl-wrap"><table class="hist" style="min-width:560px"><thead><tr><th>月份</th><th class="r">銷售收入</th><th class="r">其他收入</th><th class="r">支出</th><th class="r">預算</th><th class="r">淨額</th><th class="r">盤差</th></tr></thead><tbody>
+    ${ms.map(k=>{const s=welMonth(L,k),bt=welBudCats(c).reduce((a,x)=>a+num(welBud(c,k).b[x]),0);return `<tr${k===m?' style="font-weight:700"':""}><td>${k.slice(0,4)}/${+k.slice(5)}</td><td class="r">${fmt(s.sales)}</td><td class="r">${fmt(s.otherIn)}</td><td class="r ${bt&&s.out>bt?"bad":""}">${fmt(s.out)}</td><td class="r mut">${bt?fmt(bt):"—"}</td><td class="r ${s.net<0?"bad":"ok"}">${fmt(s.net)}</td><td class="r">${s.diff?fmt(s.diff):""}</td></tr>`}).join("")}</tbody></table></div></div>`;
+  /* 類別設定 */
+  const setPanel=`<details class="panel"><summary style="cursor:pointer"><b>類別設定</b> <span class="mut" style="font-size:12px">收入、支出類別（一行一個）</span></summary>
+    <div class="g2" style="margin-top:10px"><label class="f"><span>收入類別（含「館方撥補」才能記館方撥入）</span><textarea class="in" id="wel-incats" rows="6">${esc(c.inCats.join("\n"))}</textarea></label>
+    <label class="f"><span>支出類別（含「繳回館方」才能記繳回）</span><textarea class="in" id="wel-outcats" rows="6">${esc(c.outCats.join("\n"))}</textarea></label></div>
+    <button class="btn" type="button" id="wel-cats" style="margin-top:8px">儲存類別</button><p class="note">類別名稱含「銷售」的收入會算進銷售收入。已有紀錄的類別刪掉後，舊紀錄保留原類別名稱。</p></details>`;
+  $("wel-month").innerHTML=welMonthOpts(L,m);
+  box.innerHTML=openBox+kpis+form+`<div class="g2" style="margin-top:14px">${budPanel}${chkPanel}</div>`+ledger+trend+setPanel;
+}
+/* 事件 */
+document.addEventListener("input",e=>{const t=e.target;if(!t.closest||!t.closest("#view-wel"))return;
+  const map={"wel-date":"date","wel-item":"item","wel-amt":"amt","wel-who":"who","wel-note":"note","wel-cdate":"cdate","wel-ccnt":"ccnt","wel-cwho":"cwho"};if(map[t.id])WELF[map[t.id]]=t.value;
+  if(t.id==="wel-cdate"){const b=$("wel-cbook");if(b)b.textContent=fmt(welCash(welList(),welCfg(),t.value||todayISO()))}});
+document.addEventListener("change",e=>{const t=e.target;if(!t.closest||!t.closest("#view-wel"))return;
+  if(t.id==="wel-month"){WELM=t.value;renderWel();return}
+  if(t.id==="wel-cat")WELF.cat=t.value;if(t.id==="wel-pay")WELF.pay=t.value;
+  if(t.dataset.welbud!=null){const c=welCfg(),m=WELM||todayISO().slice(0,7),cur=Object.assign({},welBud(c,m).b),v=num(t.value);if(v)cur[t.dataset.welbud]=v;else delete cur[t.dataset.welbud];
+    c.bud=Object.assign({},c.bud,{[m]:cur});saveWelCfg(c);renderWel();toast(`${+m.slice(5)} 月預算已更新`)}});
+document.addEventListener("click",e=>{const t=e.target;if(!t.closest||!t.closest("#view-wel"))return;
+  const k=t.closest("[data-welk]");if(k){WELK=k.dataset.welk;WELF.cat="";renderWel();return}
+  if(t.id==="wel-add"){const F=WELF,date=$("wel-date").value,amt=num($("wel-amt").value),cat=$("wel-cat").value;
+    if(!date){toast("請選日期");return}if(!(amt>0)){toast("請輸入金額");return}
+    const x={id:"w"+uid(),date,kind:WELK,cat,item:$("wel-item").value.trim(),amt,pay:$("wel-pay").value,who:$("wel-who").value.trim(),note:$("wel-note").value.trim(),by:audWho(),at:Date.now()};
+    const L=welList();L.push(x);saveWel(L);WELF={date,cat,pay:x.pay,who:x.who};if(date.slice(0,7)!==WELM)WELM=date.slice(0,7);renderWel();
+    toast(`已新增${WELK==="in"?"收入":"支出"} ${fmt(amt)}`,()=>{saveWel(welList().filter(y=>y.id!==x.id));renderWel()});setTimeout(()=>{const i=$("wel-amt");i&&i.focus()},30);return}
+  const d=t.closest("[data-weldel]");if(d){if(d.dataset.arm!=="1"){d.dataset.arm="1";d.style.color="var(--bad)";d.title="再按一次刪除";toast("再按一次 × 刪除");setTimeout(()=>{d.dataset.arm="";d.style.color=""},3000);return}
+    const L=welList(),i=L.findIndex(y=>y.id===d.dataset.weldel);if(i<0)return;const x=L.splice(i,1)[0];saveWel(L);renderWel();
+    toast("已刪除",()=>{const M=welList();M.push(x);saveWel(M);renderWel()});return}
+  if(t.id==="wel-open"){const date=$("wel-odate").value,amt=num($("wel-oamt").value);if(!date){toast("請選期初日期");return}const c=welCfg();c.open={date,amt,by:audWho(),at:Date.now()};saveWelCfg(c);renderWel();toast("期初現金已儲存");return}
+  if(t.id==="wel-chk"){const c=welCfg();if(!c.open){toast("請先設定期初現金");return}const date=$("wel-cdate").value||todayISO(),raw=$("wel-ccnt").value;if(raw.trim()===""){toast("請輸入實點金額");return}
+    const cnt=Math.round(num(raw)),L=welList(),book=Math.round(welCash(L,c,date)),dif=cnt-book,who=$("wel-cwho").value.trim();
+    L.push({id:"w"+uid(),date,kind:dif>=0?"in":"out",cat:WEL_DIFF,item:dif?`點帳盤${dif>0?"盈":"虧"}`:"點帳相符",amt:Math.abs(dif),pay:"現金",who,note:"",by:audWho(),at:Date.now(),chk:{cnt,book}});
+    saveWel(L);WELF.ccnt="";renderWel();toast(dif?`已點帳，盤${dif>0?"盈":"虧"} ${fmt(Math.abs(dif))}，帳上已調整為 ${fmt(cnt)}`:"已點帳，帳上與實點相符");return}
+  if(t.id==="wel-cats"){const sp=id=>[...new Set($(id).value.split(/\n/).map(s=>s.trim()).filter(Boolean))];const ic=sp("wel-incats"),oc=sp("wel-outcats");if(!ic.length||!oc.length){toast("收入、支出類別至少各一個");return}
+    const c=welCfg();c.inCats=ic;c.outCats=oc;saveWelCfg(c);renderWel();toast("類別已儲存");return}
+  if(t.id==="wel-csv"){const m=WELM||todayISO().slice(0,7),S=welMonth(welList(),m),q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+    const rows=S.rows.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(x=>[x.date,x.kind==="in"?"收入":"支出",x.cat,x.item,x.kind==="in"?num(x.amt):-num(x.amt),x.pay,x.who,x.note].map(q).join(","));
+    download(`竹北福利社_${m}.csv`,"\ufeff"+["日期,收支,類別,項目,金額,付款方式,經手人,備註",...rows].join("\r\n"),"text/csv");return}});
+
 /* ================= 共用 ================= */
 function download(name,text,type){
   const blob=new Blob([text],{type});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;
@@ -6638,8 +6775,8 @@ function showView(v){
   $("view-finlock").hidden=true;
   if(v==="funds"){v="cfs";setTimeout(()=>{const w=$("fd-wrap");w&&!w.hidden&&w.scrollIntoView({block:"start"})},80)}   // 2026-12-16 資金與月結已併入現金流量表頁   // 2026-12-08 沒有權限的頁面一律回今日報表
   document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",t.dataset.view===(v==="sup"?"supay":v)));
-  ["day","history","amo","month","yrep","auth","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","xv","audit","play"].forEach(x=>$("view-"+x).hidden=x!==v);
-  if(v==="xv")renderXV();if(v==="audit")renderAudit();if(v==="amo")renderAmo();
+  ["day","history","amo","month","yrep","auth","credit","err","mem","sup","supay","sched","jp","vault","people","settings","fin","ops","mpl","tx","events","proj","year","bs","cfs","xv","audit","play","wel"].forEach(x=>$("view-"+x).hidden=x!==v);
+  if(v==="xv")renderXV();if(v==="wel")renderWel();if(v==="audit")renderAudit();if(v==="amo")renderAmo();
   if(v==="fin")renderFin();
   if(v==="mpl")renderMPL();
   if(v==="play"){if(!$("pl-month").value)$("pl-month").value=D.date.slice(0,7);renderPlay()}
