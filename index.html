@@ -275,6 +275,8 @@ table.ref{width:100%;border-collapse:collapse;font-size:13px}
 
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.2);z-index:50;max-width:calc(100% - 32px)}
 #toast[hidden]{display:none}
+.pl-bg{position:fixed;inset:0;background:rgba(20,24,33,.35);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}.pl-bg[hidden]{display:none}
+.pl-box{background:#fff;border-radius:10px;width:100%;max-width:680px;max-height:80vh;overflow:auto;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
 #toast button{background:none;border:0;color:#8fd3ff;font-weight:700}
 
 /* ======== 白色主題（整個系統）＋側邊導覽 ======== */
@@ -1755,6 +1757,7 @@ body.s-dragmode,body.s-dragmode *{cursor:grabbing!important;user-select:none!imp
 <datalist id="dl-players"></datalist>
 <div id="dd" class="ddm" hidden><div class="ddm-bg" data-ddclose></div><div class="ddm-box fin" role="dialog" aria-modal="true" aria-labelledby="dd-t"><div class="ph"><h2 id="dd-t"></h2><span class="sp"></span><button class="btn sm" type="button" id="dd-tx">到交易資料編輯</button><button class="icon-x" type="button" id="dd-close" data-ddclose aria-label="關閉">×</button></div><div class="tbl-wrap" id="dd-b"></div></div></div>
 <div id="print-root"></div>
+<div id="pl-modal" class="pl-bg" hidden><div class="pl-box" role="dialog" aria-modal="true" aria-labelledby="pl-t"></div></div>
 <div id="toast" hidden></div>
 
 <script>
@@ -3167,9 +3170,36 @@ function addPerson(name,role,extra){
 function personSel(path,val,ph,attr="data-k",o={}){
   const names=o.vault?cfg.people.filter(p=>p.active!==false&&p.kind!=="外部支援"&&!p.vaultHide&&inVenue(p)).map(p=>p.name):staffNames();const v=val||"";   // vault：零用金庫選單不列出 vaultHide 的人
   const opts=[...names];if(v&&!opts.includes(v))opts.unshift(v);
-  return `<select class="in" ${attr}="${path}" data-person="1"><option value="">${ph||"選擇人員"}</option>${opts.map(n=>`<option${n===v?" selected":""}>${esc(n)}</option>`).join("")}<option value="__new">＋ 新增人員…</option>${o.vault&&!o.noManage?`<option value="__manage">⚙ 整理名單…</option>`:""}</select>`;
+  return `<select class="in" ${attr}="${path}" data-person="1"${o.vault?' data-pv="1"':""}><option value="">${ph||"選擇人員"}</option>${opts.map(n=>`<option${n===v?" selected":""}>${esc(n)}</option>`).join("")}<option value="__new">＋ 新增人員…</option>${o.vault&&!o.noManage?`<option value="__manage">⚙ 整理名單…</option>`:`<option value="__plmanage">⚙ 整理名單（刪除人員）…</option>`}</select>`;
 }
 function askNewPerson(){const nm=window.prompt("新增人員姓名");if(nm&&addPerson(nm)){toast(`已新增人員「${nm.trim()}」`);return nm.trim()}return null}
+/* 2026-12-18 每個人員選單（請款人、值班、經手人…）都有「⚙ 整理名單（刪除人員）…」：從員工名冊刪除（按兩次確認、可復原，過去紀錄仍保留名字）；請款人選單另可只從零用金庫／請款選單隱藏（p.vaultHide）
+   零用金庫表單維持原本的 __manage 內嵌清單；其他選單用 __plmanage 開共用視窗。用 capture 攔截，各頁原本的 input/change 處理不會收到 __plmanage */
+let plDelArm={id:"",t:0},plCtx={vault:false};
+function openPersonMgr(sel){plCtx={vault:sel.dataset.pv==="1"};$("pl-modal").hidden=false;renderPersonMgr();const b=$("pl-modal").querySelector("[data-pl=close]");b&&b.focus()}
+function closePersonMgr(){$("pl-modal").hidden=true}
+function plDropOpt(name){document.querySelectorAll("select[data-person]").forEach(s=>{if(s.value===name)return;[...s.options].forEach(o=>{if(o.value===name)o.remove()})})}
+function renderPersonMgr(){
+  const vault=plCtx.vault,L=cfg.people.filter(p=>p.active!==false&&p.kind!=="外部支援"&&inVenue(p));
+  const shown=vault?L.filter(p=>!p.vaultHide).length:L.length;
+  $("pl-modal").firstElementChild.innerHTML=`<div class="vp-h"><b id="pl-t">整理人員名單</b><span class="mut">${vault?`選單中 ${shown} 位／`:""}共 ${L.length} 位（${VENUE==="zb"?"竹北":"竹科"}）</span><span class="spacer"></span><button class="btn sm" type="button" data-pl="close">完成</button></div>
+    <div class="vp-list">${L.map(p=>`<div class="vp-it${vault&&p.vaultHide?" off":""}"><label>${vault?`<input type="checkbox" data-plh="${esc(p.id)}"${p.vaultHide?"":" checked"}> `:""}${esc(p.name)}</label><span class="mut">${esc([pRanks(p).join("、"),p.kind].filter(Boolean).join("・"))}</span><button type="button" class="icon-x" data-pldel="${esc(p.id)}" title="從員工名冊刪除" aria-label="刪除 ${esc(p.name)}">×</button></div>`).join("")||`<span class="mut">沒有人員</span>`}</div>
+    <p class="note" style="margin:6px 0 0">× ＝從員工名冊刪除這個人（按兩次確認，刪除後 6 秒內可按「復原」），所有選單都不再出現；過去的日報、請款紀錄仍保留名字。${vault?"取消勾選＝只從零用金庫、請款申請的請款人選單拿掉，員工名冊不受影響，之後可再勾回來。":""}只是暫時不上班的人，建議到「員工名冊」取消勾選「在職」就好。</p>`;
+}
+$("pl-modal").addEventListener("click",e=>{
+  if(e.target===e.currentTarget||e.target.closest("[data-pl=close]")){closePersonMgr();return}
+  const b=e.target.closest("[data-pldel]");if(!b)return;const id=b.dataset.pldel,i=cfg.people.findIndex(p=>p.id===id);if(i<0)return;
+  if(plDelArm.id!==id||Date.now()-plDelArm.t>3000){plDelArm={id,t:Date.now()};b.textContent="確定刪除？";b.classList.add("arm");setTimeout(()=>{if(b.isConnected){b.textContent="×";b.classList.remove("arm")}},3000);return}
+  plDelArm={id:"",t:0};const rm=cfg.people.splice(i,1)[0];saveCfg();plDropOpt(rm.name);renderPersonMgr();
+  toast(`已從員工名冊刪除「${rm.name}」`,()=>{if(!cfg.people.some(p=>p.id===rm.id))cfg.people.splice(Math.min(i,cfg.people.length),0,rm);saveCfg();rerender();if(!$("pl-modal").hidden)renderPersonMgr()})});
+$("pl-modal").addEventListener("change",e=>{const id=e.target.dataset.plh;if(id==null)return;const p=cfg.people.find(x=>x.id===id);if(!p)return;
+  if(e.target.checked)delete p.vaultHide;else p.vaultHide=true;saveCfg();renderPersonMgr();
+  document.querySelectorAll('select[data-person][data-pv="1"]').forEach(s=>{if(s.value===p.name)return;const has=[...s.options].some(o=>o.value===p.name);
+    if(p.vaultHide&&has)[...s.options].forEach(o=>{if(o.value===p.name)o.remove()});else if(!p.vaultHide&&!has){const o=new Option(p.name,p.name);s.insertBefore(o,s.querySelector('option[value="__new"]'))}})});
+document.addEventListener("focusin",e=>{const s=e.target;if(s&&s.dataset&&s.dataset.person&&s.value!=="__plmanage")s._pv=s.value},true);
+["input","change"].forEach(ev=>document.addEventListener(ev,e=>{const s=e.target;if(!s||!s.dataset||!s.dataset.person||s.value!=="__plmanage")return;
+  e.stopImmediatePropagation();if(ev!=="change")return;const d=[...s.options].find(o=>o.defaultSelected);s.value=s._pv!=null?s._pv:(d?d.value:"");openPersonMgr(s)},true));
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("pl-modal").hidden)closePersonMgr()});
 const branchOpts=(sel,all)=>(all?`<option value="">${all}</option>`:"")+cfg.branches.map(b=>`<option${b===sel?" selected":""}>${esc(b)}</option>`).join("");
 const shortBr=b=>String(b||"").replace(/旗艦館$|館$/,"");
 function renderPeople(){
