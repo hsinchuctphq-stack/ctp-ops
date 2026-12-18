@@ -4701,9 +4701,9 @@ function renderApTable(m){
     let act="";
     if(s==="待審核"){const P=a.nopos?{short:0}:authPlan(hn,hr,num(a.amt),(a.date||"").slice(0,7),a.picks||[],authUse((a.date||"").slice(0,7)),a.req);
       act=`<select class="in" data-apv="${a.id}" style="width:auto">${ap.people.map(n=>`<option${n===apMe()?" selected":""}>${esc(n)}</option>`).join("")}</select> <button class="btn sm primary" type="button" data-apok="${a.id}">核准</button> <button class="btn sm" type="button" data-apno="${a.id}">駁回</button>${P.short?`<div class="ng" style="font-size:12px">目前額度不足 ${fmt(P.short)}</div>`:""}`}
-    else if(s==="已駁回")act=`${esc(a.approver||"")} 駁回${a.note?`：${esc(a.note)}`:""}${a.pre&&paid?`<div class="bad" style="font-size:12px;font-weight:700">⚠ 已先支出 ${fmt(num(paid.amt))}（${paid.date.slice(5).replace("-","/")}），需追回或另行處理</div>`:""}`;
+    else if(s==="已駁回")act=`${esc(a.approver||"")}${a.approverBy?`<span class="mut">（${esc(a.approverBy)}代）</span>`:""} 駁回${a.note?`：${esc(a.note)}`:""}${a.pre&&paid?`<div class="bad" style="font-size:12px;font-weight:700">⚠ 已先支出 ${fmt(num(paid.amt))}（${paid.date.slice(5).replace("-","/")}），需追回或另行處理</div>`:""}`;
     else if(s==="已取消")act=`<span class="mut">已取消</span>`;
-    else act=`${esc(a.approver||"")} 核准${a.pre?"（先支後審）":""} <span class="mut" style="font-size:12px">${a.decidedAt?new Date(a.decidedAt).toLocaleDateString("zh-TW"):""}</span>${paid?`<div style="font-size:12px">零用金庫 ${paid.date.slice(5).replace("-","/")} 請款 ${fmt(num(paid.amt))}</div>`:s==="已核准"?`<div style="margin-top:4px"><button class="btn sm primary" type="button" data-appay="${a.id}">一鍵支出到零用金庫</button></div>`:""}`;
+    else act=`${esc(a.approver||"")}${a.approverBy?`<span class="mut">（${esc(a.approverBy)}代）</span>`:""} 核准${a.pre?"（先支後審）":""} <span class="mut" style="font-size:12px">${a.decidedAt?new Date(a.decidedAt).toLocaleDateString("zh-TW"):""}</span>${paid?`<div style="font-size:12px">零用金庫 ${paid.date.slice(5).replace("-","/")} 請款 ${fmt(num(paid.amt))}</div>`:s==="已核准"?`<div style="margin-top:4px"><button class="btn sm primary" type="button" data-appay="${a.id}">一鍵支出到零用金庫</button></div>`:""}`;
     const can=s==="待審核"||s==="已核准";
     return `<tr><td style="font-family:var(--f-body)">${appNo(a)}</td><td>${(a.date||"").slice(5).replace("-","/")}</td><td style="font-family:var(--f-body)">${esc(a.req)}</td><td style="font-family:var(--f-body)">${a.nopos?"活動專案預算":whoR(hn,hr)}</td>
       <td style="text-align:left;font-family:var(--f-body)">${a.branch&&a.branch!==cfg.homeBranch?`<span class="tag">${esc(shortBr(a.branch))}</span> `:""}${esc(a.cat||"")}${a.desc?`・${esc(a.desc)}`:""}${a.pj?`<div style="font-size:12px;color:var(--muted)">活動：${esc((PJ.find(x=>x.id===a.pj)||{}).name||"（已刪除的活動）")}</div>`:""}${(()=>{const ov=(s==="待審核"||s==="已核准")?capOver(a,num(a.amt),a.id):0;return ov?`<div class="bad" style="font-size:12px;font-weight:700">⚠ 超出${a.cat===PJ_CAT?"活動預算":"類別上限"} ${fmt(ov)}</div>`:""})()}</td><td>${fmt(num(a.amt))}</td><td style="text-align:left;font-family:var(--f-body);font-size:12.5px">${planTxt(a.plan||[],a.req)}</td>
@@ -5026,8 +5026,11 @@ function authRows(m,showAll){
 /* 2026-12-14 審核人身分驗證：核准／駁回時，登入帳號在「帳號權限」設定的姓名必須就是選的審核人；管理者可以代為操作（會記下代操作的人） */
 const apMe=()=>{try{return CLOUD.user?cfName():""}catch(e){return ""}};
 const apAdm=()=>{try{return !!CLOUD.user&&(CLOUD.user.email===OWNER||(CLOUD.ws&&CLOUD.ws.owner===CLOUD.user.email))}catch(e){return false}};
+/* 2026-12-18 代審核：名單上的人（預設七七，cfg.apProxy 可改）不受「審核人本人」限制，可協助其他審核人核准／駁回（會記下代操作的人）；但不能審核自己的申請 */
+const apProxyList=()=>Array.isArray(cfg.apProxy)?cfg.apProxy:["七七"];
 function apCanAct(a,who,verb){if(!CLOUD.user){toast(`請先登入 Google 帳號才能${verb}`);return false}if(apAdm())return true;
   const me=apMe();if(me===who)return true;
+  if(me&&apProxyList().includes(me)){if(a.req===me){toast(`不能${verb}自己的申請`);return false}return true}
   toast(`只有「${who}」本人登入才能${verb}。你目前登入的姓名是「${me}」${appApprovers(a).people.includes(me)?"，請在審核人選單選自己":"；如果姓名不對，請管理者到「設定 → 帳號權限」把姓名改成員工名冊上的名字"}`);return false}
 function renderAuthPage(){
   if(!$("va-table"))return;
