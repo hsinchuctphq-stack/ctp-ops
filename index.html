@@ -1319,10 +1319,10 @@ body.s-dragmode,body.s-dragmode *{cursor:grabbing!important;user-select:none!imp
         <span class="spacer"></span><span class="sub" id="ap-count"></span>
       </div>
       <div class="tbl-wrap"><table class="hist" id="ap-table"></table></div>
-      <p class="note">審核人只能選該筆預算職位的直屬上一級，不能審核自己的申請（兼任時該層只有本人就由再上一級審核；使用上級授權的預算時，由授權的上級審核；最上層職位自己的預算由本人確認）。核准時系統只記錄選的審核人姓名，不會驗證登入帳號。一般支出是「先支出，再請款」：零用金庫支出時自動建立待審核申請（標示「先支出・待審核」），核准即完成請款。「已請款」＝已在零用金庫請款，刪除那筆金庫紀錄就會回到「已核准」。</p>
+      <p class="note">審核人可選該筆預算職位的任一位上級（預設直屬上一級），不能審核自己的申請（使用上級授權的預算時，由授權的上級或更上級審核；最上層職位自己的預算由本人確認）。核准時系統只記錄選的審核人姓名，不會驗證登入帳號。一般支出是「先支出，再請款」：零用金庫支出時自動建立待審核申請（標示「先支出・待審核」），核准即完成請款。「已請款」＝已在零用金庫請款，刪除那筆金庫紀錄就會回到「已核准」。</p>
     </div>
     <div class="card">
-      <div class="card-h"><h2>事前申請（選用） <span class="sub">大額或事先規劃的支出可先送審；核准後到零用金庫選「用事前核准的申請」支出，支出時才扣預算</span></h2></div>
+      <div class="card-h"><h2>事前申請（選用） <span class="sub">大額或事先規劃的支出可先送審；核准後在上方清單按「一鍵支出到零用金庫」（或到零用金庫選「用事前核准的申請」），支出時才扣預算</span></h2></div>
       <div class="v-form" id="ap-form"></div>
     </div>
     <div class="card">
@@ -4546,7 +4546,7 @@ function capHTML(o,amt,skipApp,pjAttr){const b=brOf(o),m=(o.date||"").slice(0,7)
    人員 p.ranks   [職位,…]：同一人可兼任多個職位，各職位預算分開計算；p.rank 保留＝第一個職位（相容上一版）
    cfg.authBud    {"YYYY-MM":{"姓名|職位":每月預算}}：某月改過就從該月起沿用；上一版的 {"姓名":金額} 視為該人第一個職位的預算
    cfg.authStart  開始適用月份（預設 2026-12）；之前的請款不要求授權
-   vault 請款紀錄 e.auth=[{who,rank,amt}]：第 0 筆＝使用的預算（請款人自己的某個職位，或上級授權），之後＝向直屬上一級借的額度（層層往上）
+   vault 請款紀錄 e.auth=[{who,rank,amt}]：第 0 筆＝使用的預算（請款人自己的某個職位，或上級授權），之後＝向上級借的額度（2026-12-18 起可向任一位上級借）
    預算留白＝0；最上層職位（老闆）留白＝不限額度 */
 const DEF_RANKS=["老闆","店長","副店長","幹部","總務","財務","正職","PT"];
 const OLD_DEF_RANKS="老闆,店長,副店長,幹部,正職,PT";   // 上一版預設，沒改過就換成新的預設
@@ -4572,6 +4572,10 @@ function authUpLevel(r,ex){   // 直屬上一級：比這個職位高、最近�
   const i=rIdx(r);if(i<=0)return null;
   for(let k=i-1;k>=0;k--){const ps=authPeople().filter(p=>pRanks(p).includes(ranks()[k])).map(p=>p.name).filter(n=>!(ex&&ex.has(n)));if(ps.length)return {rank:ranks()[k],people:ps}}
   return null}
+function authUpAll(r,ex){   // 2026-12-18 可向「所有上級」借：比這個職位高的每個人＋職位（近的在前）；ex＝不能借的人
+  const i=rIdx(r),L=[];if(i<=0)return L;
+  for(let k=i-1;k>=0;k--)authPeople().filter(p=>pRanks(p).includes(ranks()[k])&&!(ex&&ex.has(p.name))).forEach(p=>L.push([p.name,ranks()[k]]));
+  return L}
 function authPlan(hn,hr,amt,m,picks,U,req,maxUp){   // hn/hr＝使用的預算（人、職位）；picks[step]＝第 step 次向上借時選的人；req＝請款人；maxUp＝最多向上借幾層（2026-12-13，先支出用；不給＝不限）
   const lines=[];let need=amt,cn=hn,cr=hr,step=0,err="";
   const ex=new Set([hn]);if(req)ex.add(req);   // 本人不能跟本人借：請款人、預算負責人、已借過的人都不能再當借出人
@@ -4580,9 +4584,10 @@ function authPlan(hn,hr,amt,m,picks,U,req,maxUp){   // hn/hr＝使用的預算�
     const L={who:cn,rank:cr,rem,take};lines.push(L);need-=take;if(need<=0)break;
     if(!cr){err=`「${cn}」還沒設定職位，沒有可用的預算（請到員工名冊或下方表格設定職位）`;break}
     if(maxUp!=null&&step>=maxUp){err=maxUp?`先支出最多只能向上借 ${maxUp} 層，額度仍不足，請改送事前申請`:"額度不足，請改送事前申請";break}
-    const up=authUpLevel(cr,ex);if(!up){err="向上已沒有其他人可借（不能向自己借），額度仍不足，請調整授權預算";break}
-    const byRem=up.people.slice().sort((a,b)=>authRem(b,up.rank,m,U)-authRem(a,up.rank,m,U));
-    L.up=up;L.pick=up.people.includes(picks[step])?picks[step]:byRem[0];cn=L.pick;cr=up.rank;ex.add(cn);step++}
+    const ups=authUpAll(cr,ex);if(!ups.length){err="向上已沒有其他人可借（不能向自己借），額度仍不足，請調整授權預算";break}
+    const near=ups.filter(u=>u[1]===ups[0][1]).sort((a,b)=>authRem(b[0],b[1],m,U)-authRem(a[0],a[1],m,U));   // 沒選時預設：直屬上一級中餘額最多的人
+    const pk=picks[step],sel=(pk&&ups.find(u=>akey(u[0],u[1])===pk))||(pk&&!String(pk).includes("|")&&ups.find(u=>u[0]===pk))||near[0];   // picks 新格式＝"姓名|職位"；舊資料只存姓名
+    L.up={list:ups};L.pick=sel[0];L.pickR=sel[1];L.pickK=akey(sel[0],sel[1]);cn=sel[0];cr=sel[1];ex.add(cn);step++}
   return {lines,short:Math.max(0,need),err};
 }
 function authHolders(req){   // 請款人可用的預算：自己的每個職位＋上級授權（比請款人最高職位更高的人＋職位）
@@ -4604,10 +4609,10 @@ const appPaid=a=>vault.find(e=>e.kind==="out"&&e.appId===a.id);
 // 2026-12-01 先支後審：申請新增 pre:true（零用金庫先支出時自動建立、狀態待審核）；先支出的申請要等核准後才算「已請款」
 const appStatus=a=>{const st=a.status||"待審核";return appPaid(a)&&(!a.pre||st==="已核准")?"已請款":st};
 const preTag=a=>a&&a.pre&&appPaid(a)?(a.status==="已駁回"?`<span class="tag t-out" title="已先支出，審核駁回，需追回款項或另行處理">先支出・已駁回</span>`:(a.status||"待審核")==="待審核"?`<span class="tag t-cnt" title="已先從零用金庫支出，等待審核">先支出・待審核</span>`:""):"";
-function appApprovers(a){   // 直屬上一級審核；不能自己審自己（兼任時該層只有本人就再往上一級）
-  const [hn,hr]=asplit(a.hk);if(hn!==a.req)return {label:"授權的上級",people:[hn]};
-  for(let k=rIdx(hr)-1;k>=0;k--){const ps=authPeople().filter(p=>pRanks(p).includes(ranks()[k])).map(p=>p.name);if(!ps.length)continue;
-    const ok=ps.filter(n=>n!==a.req);if(ok.length)return {label:`直屬上一級（${ranks()[k]}）`,people:ok}}
+function supNames(r,ex){const i=rIdx(r),L=[];for(let k=i-1;k>=0;k--)authPeople().filter(p=>pRanks(p).includes(ranks()[k])).forEach(p=>{if(!ex.includes(p.name)&&!L.includes(p.name))L.push(p.name)});return L}
+function appApprovers(a){   // 2026-12-18 改為「所有上級」都可審核（近的在前，預設直屬上一級）；不能自己審自己
+  const [hn,hr]=asplit(a.hk);if(hn!==a.req)return {label:"授權的上級或更上級",people:[hn,...supNames(hr,[a.req,hn])]};
+  const ps=supNames(hr,[a.req]);if(ps.length)return {label:"上級（任一位）",people:ps};
   return {label:"最上層，本人確認",people:[hn]}}
 function appNo(a){const d=(a.date||"").slice(5).replace("-","");const same=AREQ.filter(x=>x.date===a.date).sort((x,y)=>(x.createdAt||0)-(y.createdAt||0));return `A${d}-${same.indexOf(a)+1}`}
 function planHTML(P,amt,m,U,pickAttr){   // 逐層顯示：預算、單筆上限、已用、餘額 → 這筆扣多少；不足時選直屬上一級
@@ -4615,7 +4620,7 @@ function planHTML(P,amt,m,U,pickAttr){   // 逐層顯示：預算、單筆上限
     const b=authBudget(L.who,L.rank,m),one=authOne(L.who,L.rank,m),u=U[akey(L.who,L.rank)]||{own:0,lent:0};
     const line=`<div class="ar">${i?"↳ ":""}<b>${whoR(L.who,L.rank)}</b><span class="mut">本月預算 ${fmtB(b)}｜單筆上限 ${fmtB(one)}｜已用 ${fmt(u.own+u.lent)}｜餘額 ${fmtB(L.rem)}</span>${amt?`→ 這筆扣 <b>${fmt(L.take)}</b>，扣除後餘額 <b>${fmtB(L.rem-L.take)}</b>`:""}</div>`;
     const lack=amt-P.lines.slice(0,i+1).reduce((x,y)=>x+y.take,0);
-    const nxt=L.up?`<div class="ar"><span class="ng">不足 ${fmt(lack)}</span>${L.take<L.rem&&one!==Infinity?`<span class="mut">（超過單筆上限）</span>`:""}，需向直屬上一級（${esc(L.up.rank)}）借額度：${pickAttr?`<select class="in" ${pickAttr}="${i}">${L.up.people.map(n=>`<option value="${esc(n)}"${n===L.pick?" selected":""}>${whoR(n,L.up.rank)}　餘額 ${fmtB(authRem(n,L.up.rank,m,U))}</option>`).join("")}</select>`:`<b>${whoR(L.pick,L.up.rank)}</b>`}</div>`:"";
+    const nxt=L.up?`<div class="ar"><span class="ng">不足 ${fmt(lack)}</span>${L.take<L.rem&&one!==Infinity?`<span class="mut">（超過單筆上限）</span>`:""}，需向上級借額度（可選任一位上級）：${pickAttr?`<select class="in" ${pickAttr}="${i}">${L.up.list.map(([n,r])=>`<option value="${esc(akey(n,r))}"${akey(n,r)===L.pickK?" selected":""}>${whoR(n,r)}　餘額 ${fmtB(authRem(n,r,m,U))}</option>`).join("")}</select>`:`<b>${whoR(L.pick,L.pickR)}</b>`}</div>`:"";
     return line+nxt}).join("");
 }
 const planStatus=(P,amt,okTxt)=>!amt?`<span class="mut">輸入金額後計算</span>`:P.short?`<span class="ng">✗ ${esc(P.err)}（還差 ${fmt(P.short)}）</span>`:`<span class="ok">✓ ${P.lines.length>1?"需向上借，已借足":"額度足夠"}${okTxt||""}</span>`;
@@ -4677,7 +4682,7 @@ $("ap-form").addEventListener("click",e=>{if(e.target.closest("[data-govault]"))
   if(P.short){toast("額度不足，無法送出："+P.err);return}
   if(cat===MISC_CAT&&!$("ap-desc").value.trim()){toast("其他雜支請填寫項目說明");$("ap-desc").focus();return}
   if(cat===PJ_CAT&&!PJ.some(x=>x.id===APF.pj)){toast("活動支出請選擇活動專案");return}
-  const now=Date.now(),rec={id:uid(),date,req,hk:APF.hk,picks:P.lines.filter(L=>L.up).map(L=>L.pick),plan:P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take})),amt,cat,branch,desc:$("ap-desc").value.trim(),status:"待審核",createdAt:now,updatedAt:now};
+  const now=Date.now(),rec={id:uid(),date,req,hk:APF.hk,picks:P.lines.filter(L=>L.up).map(L=>L.pickK),plan:P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take})),amt,cat,branch,desc:$("ap-desc").value.trim(),status:"待審核",createdAt:now,updatedAt:now};
   if(cat===PJ_CAT)rec.pj=APF.pj;if(pjNo)rec.nopos=true;
   const ov=capOver(rec,amt,"");if(ov)rec.capOver=ov;   // 送出當下超出類別上限的金額（只記錄、提醒）
   AREQ.push(rec);
@@ -4698,7 +4703,7 @@ function renderApTable(m){
       act=`<select class="in" data-apv="${a.id}" style="width:auto">${ap.people.map(n=>`<option${n===apMe()?" selected":""}>${esc(n)}</option>`).join("")}</select> <button class="btn sm primary" type="button" data-apok="${a.id}">核准</button> <button class="btn sm" type="button" data-apno="${a.id}">駁回</button>${P.short?`<div class="ng" style="font-size:12px">目前額度不足 ${fmt(P.short)}</div>`:""}`}
     else if(s==="已駁回")act=`${esc(a.approver||"")} 駁回${a.note?`：${esc(a.note)}`:""}${a.pre&&paid?`<div class="bad" style="font-size:12px;font-weight:700">⚠ 已先支出 ${fmt(num(paid.amt))}（${paid.date.slice(5).replace("-","/")}），需追回或另行處理</div>`:""}`;
     else if(s==="已取消")act=`<span class="mut">已取消</span>`;
-    else act=`${esc(a.approver||"")} 核准${a.pre?"（先支後審）":""} <span class="mut" style="font-size:12px">${a.decidedAt?new Date(a.decidedAt).toLocaleDateString("zh-TW"):""}</span>${paid?`<div style="font-size:12px">零用金庫 ${paid.date.slice(5).replace("-","/")} 請款 ${fmt(num(paid.amt))}</div>`:""}`;
+    else act=`${esc(a.approver||"")} 核准${a.pre?"（先支後審）":""} <span class="mut" style="font-size:12px">${a.decidedAt?new Date(a.decidedAt).toLocaleDateString("zh-TW"):""}</span>${paid?`<div style="font-size:12px">零用金庫 ${paid.date.slice(5).replace("-","/")} 請款 ${fmt(num(paid.amt))}</div>`:s==="已核准"?`<div style="margin-top:4px"><button class="btn sm primary" type="button" data-appay="${a.id}">一鍵支出到零用金庫</button></div>`:""}`;
     const can=s==="待審核"||s==="已核准";
     return `<tr><td style="font-family:var(--f-body)">${appNo(a)}</td><td>${(a.date||"").slice(5).replace("-","/")}</td><td style="font-family:var(--f-body)">${esc(a.req)}</td><td style="font-family:var(--f-body)">${a.nopos?"活動專案預算":whoR(hn,hr)}</td>
       <td style="text-align:left;font-family:var(--f-body)">${a.branch&&a.branch!==cfg.homeBranch?`<span class="tag">${esc(shortBr(a.branch))}</span> `:""}${esc(a.cat||"")}${a.desc?`・${esc(a.desc)}`:""}${a.pj?`<div style="font-size:12px;color:var(--muted)">活動：${esc((PJ.find(x=>x.id===a.pj)||{}).name||"（已刪除的活動）")}</div>`:""}${(()=>{const ov=(s==="待審核"||s==="已核准")?capOver(a,num(a.amt),a.id):0;return ov?`<div class="bad" style="font-size:12px;font-weight:700">⚠ 超出${a.cat===PJ_CAT?"活動預算":"類別上限"} ${fmt(ov)}</div>`:""})()}</td><td>${fmt(num(a.amt))}</td><td style="text-align:left;font-family:var(--f-body);font-size:12.5px">${planTxt(a.plan||[],a.req)}</td>
@@ -4706,10 +4711,23 @@ function renderApTable(m){
       <td>${can?`<button class="btn sm" type="button" data-apcancel="${a.id}">取消</button>`:""}</td></tr>`}).join("")||`<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:20px">這個月沒有申請</td></tr>`}</tbody>`;
 }
 $("ap-st").addEventListener("change",()=>renderApTable(authM()));
+/* 2026-12-18 一鍵支出：已核准、還沒請款的事前申請，直接在零用金庫建立支出紀錄（今天、扣預算，等同零用金庫選「用事前核准的申請」），可改成少於核准的金額；6 秒內可復原 */
+function apPay(id){const a=AREQ.find(x=>x.id===id);if(!a||appStatus(a)!=="已核准"||appPaid(a)){toast("這筆不是「已核准、未請款」的申請");return}
+  const v=window.prompt(`${appNo(a)}｜${a.req}｜${a.cat||""}${a.desc?"・"+a.desc:""}\n從零用金庫支出的金額（可少於核准的 ${fmt(num(a.amt))}），日期為今天：`,fmt(num(a.amt)));if(v===null)return;
+  const amt=num(v);if(!(amt>0)){toast("請輸入金額");return}if(amt>num(a.amt)){toast(`金額超過核准的 ${fmt(num(a.amt))}，超過的部分請另外申請`);return}
+  const date=todayISO(),m=date.slice(0,7);if(guardM(date))return;
+  const me=apMe(),rec={id:uid(),seq:Date.now(),kind:"out",date,time:nowTime(),cat:a.cat||"",desc:a.desc||"",amt,req:a.req,hand:me&&pByName(me)?me:"",appId:a.id,
+    branch:a.branch||(pByName(a.req)||{}).branch||cfg.homeBranch};
+  if(a.pj)rec.pj=a.pj;
+  if(!a.nopos){const [hn,hr]=asplit(a.hk),P=authPlan(hn,hr,amt,m,a.picks||[],authUse(m),a.req);if(P.short){toast("授權額度不足："+P.err);return}
+    rec.auth=P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take}))}
+  vault.push(rec);saveVault();renderAuthPage();
+  const {bal}=vaultCalc();toast(`${appNo(a)} 已從零用金庫支出 ${fmt(amt)}，金庫餘額 ${fmt(bal)}`,()=>{const i=vault.findIndex(x=>x.id===rec.id);if(i>=0){vault.splice(i,1);saveVault()}renderAuthPage()})}
+$("ap-table").addEventListener("click",e=>{const b=e.target.closest("[data-appay]");if(b)apPay(b.dataset.appay)});
 $("ap-table").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const id=b.dataset.apok||b.dataset.apno||b.dataset.apcancel;const a=AREQ.find(x=>x.id===id);if(!a)return;
   const now=Date.now();
   if((b.dataset.apok||b.dataset.apno)&&!apCanAct(a,document.querySelector(`[data-apv="${id}"]`).value,b.dataset.apok?"核准":"駁回"))return;
-  if(b.dataset.apok){const who=document.querySelector(`[data-apv="${id}"]`).value;if(!appApprovers(a).people.includes(who)){toast("審核人必須是直屬上一級");return}
+  if(b.dataset.apok){const who=document.querySelector(`[data-apv="${id}"]`).value;if(!appApprovers(a).people.includes(who)){toast("審核人必須是這筆預算職位的上級");return}
     Object.assign(a,{status:"已核准",approver:who,approverEmail:CLOUD.user?CLOUD.user.email:"",approverBy:apMe()!==who?apMe():"",decidedAt:now,updatedAt:now});toast(a.pre&&appPaid(a)?`${appNo(a)} 已由 ${who} 核准（已先支出，完成請款）`:`${appNo(a)} 已由 ${who} 核准，可以到零用金庫請款`)}
   else if(b.dataset.apno){const who=document.querySelector(`[data-apv="${id}"]`).value;const note=window.prompt("駁回原因（可留白）","");if(note===null)return;
     Object.assign(a,{status:"已駁回",approver:who,approverEmail:CLOUD.user?CLOUD.user.email:"",approverBy:apMe()!==who?apMe():"",decidedAt:now,note:note.trim(),updatedAt:now});toast(`${appNo(a)} 已駁回`)}
@@ -5189,7 +5207,7 @@ $("v-form").addEventListener("click",e=>{
       const why=preBlock(rec.cat,amt,AUTHF.hk,m);if(why){toast(why+"，需要事前核准");renderAuthBox();return}
       const P=authPlan(hn,hr,amt,m,AUTHF.picks,authUse(m),rec.req,num(aRule().borrow));if(P.short){toast("授權額度不足："+P.err);renderAuthBox();return}
       if(rec.cat===PJ_CAT&&!PJ.some(x=>x.id===AUTHF.pj)){toast("活動支出請選擇活動專案");return}
-      const now=Date.now(),branch=(pByName(rec.req)||{}).branch||cfg.homeBranch,ar={id:uid(),date:rec.date,req:rec.req,hk:AUTHF.hk,picks:P.lines.filter(L=>L.up).map(L=>L.pick),plan:P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take})),amt,cat:rec.cat,branch,desc:rec.desc,status:"待審核",pre:true,createdAt:now,updatedAt:now};
+      const now=Date.now(),branch=(pByName(rec.req)||{}).branch||cfg.homeBranch,ar={id:uid(),date:rec.date,req:rec.req,hk:AUTHF.hk,picks:P.lines.filter(L=>L.up).map(L=>L.pickK),plan:P.lines.map(L=>({who:L.who,rank:L.rank,amt:L.take})),amt,cat:rec.cat,branch,desc:rec.desc,status:"待審核",pre:true,createdAt:now,updatedAt:now};
       if(rec.cat===PJ_CAT)ar.pj=AUTHF.pj;const ov=capOver(ar,amt,"");if(ov)ar.capOver=ov;
       AREQ.push(ar);saveAREQ();
       rec.appId=ar.id;rec.auth=ar.plan.slice();rec.branch=branch;if(ar.pj)rec.pj=ar.pj;
