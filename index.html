@@ -3164,7 +3164,9 @@ function staffNames(){return cfg.people.filter(p=>p.active!==false&&p.kind!=="�
 function addPerson(name,role,extra){
   name=String(name||"").trim();if(!name)return false;
   const ex=cfg.people.find(p=>p.name===name);
-  if(ex){ex.active=true}else cfg.people.push(normPerson(Object.assign({name,role:role||"",active:true},extra||{})));
+  /* 2026-12-18 名單裡已經有同名的人（另一館的人、離職或從零用金庫選單隱藏過）：重新設為在職、取消隱藏、加到目前這一館的選單，否則新增後選單看不到 */
+  if(ex){ex.active=true;delete ex.vaultHide;if(!inVenue(ex))ex.vz=[...new Set([...pVz(ex),VENUE])]}
+  else cfg.people.push(normPerson(Object.assign({name,role:role||"",active:true},extra&&extra.branch?{}:{vz:[VENUE]},extra||{})));
   saveCfg();return true;
 }
 function personSel(path,val,ph,attr="data-k",o={}){
